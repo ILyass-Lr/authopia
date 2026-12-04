@@ -30,6 +30,14 @@ In client projects, auth ate the most time and testing:
 - **Errors are codes, not strings.** Sealed `FieldError` (`Required`,
   `TooShort(min)`, `MustMatch(field)`, ...). The app maps them to localized text.
 - **Value types as extension types:** `Email`, `PhoneNumber`, `OtpCode`.
+- **Field values are strings.** A checkbox is `'true'`/`'false'`; dates and
+  times are fixed-width ISO 8601 (`YYYY-MM-DD`, `HH:MM`,
+  `YYYY-MM-DDTHH:MM`, no zone), so ordering rules compare strings. Display
+  format and locale belong to the skin. Turning typed input (`04/12/2026`)
+  into the canonical string is a field-level parse step that runs before
+  rules and can fail with its own error (Phase 2); rules never parse locales.
+- **Empty values pass every rule except `required` and `mustBeTrue`.** Rules
+  don't trim; normalization is the field's job.
 - **Flows are a pure-Dart state machine.** Sealed `AuthStep` (`SignInStep`,
   `SignUpStep(index)`, `ForgotPasswordStep`, `OtpStep(purpose, target)`,
   `NewPasswordStep(resetToken)`, `Authenticated(session)`). Navigation is
@@ -59,6 +67,10 @@ In client projects, auth ate the most time and testing:
   as default); never hand-rolled.
 - **Out of scope for v1:** token refresh/session storage (expose a
   `SessionStore` interface only), social login, passkeys.
+- **Out of scope entirely: file uploads.** No auth flow needs them (uploads
+  happen in post-auth forms), so no `FileRule`, file errors or multipart
+  transport. If the validation layer is ever reused for general forms, split
+  it into its own package and add file rules there, not in authopia.
 - **Combinatorics belongs in testing.** `authopia_testing` will provide a fake
   transport that records calls, a pairwise config generator (every pair of
   axis values covered, ~15–18 configs instead of ~90) and scripted scenarios
@@ -98,12 +110,12 @@ Build bottom-up: pure Dart first, Flutter last.
 | Phase | Scope | Done when | Status |
 |---|---|---|---|
 | 0. Setup | Workspace, packages, strict lints, CI, license | CI green on empty project | Done |
-| 1. Validation (core) | `FieldError`, `Rule`, built-in rules (required, length, pattern, email, phone, password strength, sameAs), value types, JSON codec + custom rule registry | Unit tests incl. JSON round-trip and unknown-rule handling | Next |
-| 2. Config (core) | Identifier kinds, field specs, sign-up steps (1 in v1), endpoint specs + mappers, 3–4 presets | Last three client projects expressible as preset + small overrides | |
+| 1. Validation (core) | `FieldError`, `Rule`, built-in rules (required, length, pattern, email, phone, password strength, sameAs, date/time + minAge), value types, JSON codec + custom rule registry | Unit tests incl. JSON round-trip and unknown-rule handling | Done |
+| 2. Config (core) | Identifier kinds, field specs (incl. parse/normalize step before rules), sign-up steps (1 in v1), endpoint specs + mappers, 3–4 presets | Last three client projects expressible as preset + small overrides | Next |
 | 3. Flow machine (core) | `AuthStep`, `OtpPurpose`, events, transitions, `AuthTransport` | Transition tests for sign-in, sign-up, OTP, reset, back, resend | |
 | 4. Testing package | `authopia_testing`: recording fake transport, pairwise generator, scenario runner | Pairwise matrix runs in CI | |
 | 5. Flutter layer | Riverpod view models, controllers/focus, `FieldViewState`, `AuthSkin`, `AuthFlow`, builder API, overrides | Widget tests pass with a test skin | |
 | 6. Ship 0.1.0 | Example app (Material skin), dartdoc, CHANGELOG, `pana` check, final name, publish | Published, high pub points | |
-| Later | Multi-step sign-up, material/cupertino skin packages, Dio adapter, Mason brick | | |
+| Later | Multi-step sign-up, material/cupertino skin packages, Dio adapter, Mason brick, maybe a standalone validation package for non-auth forms | | |
 
 Update the Status column when a phase lands.
