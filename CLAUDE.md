@@ -1,0 +1,109 @@
+# Authopia
+
+Public Flutter package (pub.dev, not published yet) for headless, configurable
+auth flows: sign in, sign up, OTP verification, forgot/reset password.
+
+The goal for consumers: declare a config (identifier type, fields, validation
+rules, endpoints + DTO mappers), provide a skin, drop in a widget, done.
+
+## Why it exists
+
+In client projects, auth ate the most time and testing:
+- Clients keep changing validation rules per field.
+- Navigation bugs between sign-up / sign-in / forgot-password flows.
+- OTP endpoint confusion: the same "verify OTP" screen/endpoint reused for
+  sign-up verification, sign-in challenge and password reset.
+
+## Core design decisions (settled — don't re-litigate)
+
+- **Compose, don't enumerate.** Config is built from independent axes
+  (identifier kind × sign-up verification × sign-in second factor × reset
+  channel). No preset per combination. Ship 3–4 named presets as shortcuts.
+- **Runtime config, no build_runner.** Rules change too often for codegen.
+  Mason only later, for one-off per-app scaffolding (config + skin stubs).
+- **Validation rules are data.** Sealed `Rule` with `check(value, FormSnapshot)`
+  so cross-field rules (confirm password) work. Each rule has a stable id and
+  `toJson`/`fromJson` so rules can be loaded from JSON (remote config/backend).
+  Custom rules register under a namespaced id (`app:...`). JSON has a schema
+  `version`. Unknown rule id: fail closed in debug, log and skip in release.
+  A `Custom(fn)` escape hatch exists but is not serializable.
+- **Errors are codes, not strings.** Sealed `FieldError` (`Required`,
+  `TooShort(min)`, `MustMatch(field)`, ...). The app maps them to localized text.
+- **Value types as extension types:** `Email`, `PhoneNumber`, `OtpCode`.
+- **Flows are a pure-Dart state machine.** Sealed `AuthStep` (`SignInStep`,
+  `SignUpStep(index)`, `ForgotPasswordStep`, `OtpStep(purpose, target)`,
+  `NewPasswordStep(resetToken)`, `Authenticated(session)`). Navigation is
+  derived from state; the package never pushes routes.
+- **OTP purpose is explicit:** sealed `OtpPurpose` (`VerifySignUp`,
+  `SignInChallenge(challengeId)`, `ResetPassword`), and the endpoint is chosen
+  by an exhaustive switch on it.
+- **Sign-up is a list of steps** (`steps: [SignUpStepSpec(fields: ...)]`).
+  v1 allows exactly one step; multi-step comes later without breaking the API.
+- **Networking:** one base URL. Each endpoint = method + path + `body:` mapper
+  (form → JSON via the app's DTO) + `parse:` mapper (JSON → app DTO).
+  HTTP goes through an injected `AuthTransport` (default on `package:http`,
+  Dio adapter later). DTOs stay in the app.
+- **Headless UI.** `authopia` imports only `package:flutter/widgets.dart`,
+  never Material/Cupertino (a test enforces this). Apps implement `AuthSkin`
+  (`textField`, `otpInput`, `primaryAction`, `failure`, `layout`). The package
+  provides `TextEditingController`s, `FocusNode`s and `FieldViewState`
+  (keyboard type, autofill hints, obscure, formatters, error). Two levels:
+  drop-in `AuthFlow(config:, skin:)` and `XForm.builder((context, vm) => ...)`.
+- **Riverpod only in `authopia`, never in `authopia_core`.** Per-form rule
+  overrides via `ProviderScope` overrides; scoped providers must declare
+  `dependencies`.
+- **Architecture: MVVM**, not Clean Architecture. Model = config, rules,
+  repository over `AuthTransport`. ViewModel = Riverpod `Notifier`s.
+  View = headless widgets + skin.
+- **Phone parsing** goes behind a `PhoneParser` interface (libphonenumber port
+  as default); never hand-rolled.
+- **Out of scope for v1:** token refresh/session storage (expose a
+  `SessionStore` interface only), social login, passkeys.
+- **Combinatorics belongs in testing.** `authopia_testing` will provide a fake
+  transport that records calls, a pairwise config generator (every pair of
+  axis values covered, ~15–18 configs instead of ~90) and scripted scenarios
+  that assert next step and endpoint called.
+
+## Language and style
+
+- Dart 3.14+ (Flutter 3.50+). Use primary constructors, sealed classes,
+  exhaustive switches, patterns, records, extension types, dot shorthands.
+- Strict analysis (see root `analysis_options.yaml`); public APIs need docs.
+- The name `authopia` is a working name; final name is chosen before first
+  publish. `publish_to: none` stays until then.
+
+## Repo layout
+
+Pub workspace. Run `flutter pub get` from the root.
+
+```
+packages/authopia_core   # pure Dart: rules, errors, config, flow machine
+packages/authopia        # Flutter: view models, headless widgets, AuthSkin
+packages/authopia_testing  # (Phase 4) fakes, pairwise matrix, scenarios
+```
+
+Checks (same as CI):
+
+```bash
+dart format --output=none --set-exit-if-changed .
+dart analyze --fatal-infos
+(cd packages/authopia_core && dart test)
+(cd packages/authopia && flutter test)
+```
+
+## Plan
+
+Build bottom-up: pure Dart first, Flutter last.
+
+| Phase | Scope | Done when | Status |
+|---|---|---|---|
+| 0. Setup | Workspace, packages, strict lints, CI, license | CI green on empty project | Done |
+| 1. Validation (core) | `FieldError`, `Rule`, built-in rules (required, length, pattern, email, phone, password strength, sameAs), value types, JSON codec + custom rule registry | Unit tests incl. JSON round-trip and unknown-rule handling | Next |
+| 2. Config (core) | Identifier kinds, field specs, sign-up steps (1 in v1), endpoint specs + mappers, 3–4 presets | Last three client projects expressible as preset + small overrides | |
+| 3. Flow machine (core) | `AuthStep`, `OtpPurpose`, events, transitions, `AuthTransport` | Transition tests for sign-in, sign-up, OTP, reset, back, resend | |
+| 4. Testing package | `authopia_testing`: recording fake transport, pairwise generator, scenario runner | Pairwise matrix runs in CI | |
+| 5. Flutter layer | Riverpod view models, controllers/focus, `FieldViewState`, `AuthSkin`, `AuthFlow`, builder API, overrides | Widget tests pass with a test skin | |
+| 6. Ship 0.1.0 | Example app (Material skin), dartdoc, CHANGELOG, `pana` check, final name, publish | Published, high pub points | |
+| Later | Multi-step sign-up, material/cupertino skin packages, Dio adapter, Mason brick | | |
+
+Update the Status column when a phase lands.
