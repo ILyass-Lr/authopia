@@ -1,0 +1,22 @@
+name: authopia
+description: >-
+  Headless, configurable auth flows for Flutter: sign in, sign up, OTP and
+  password reset, driven by composable validation rules.
+version: 0.0.1
+publish_to: none # Remove before the first release.
+# repository: https://github.com/<owner>/authopia
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  authopia_core: ^0.0.1
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

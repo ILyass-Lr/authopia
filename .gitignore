@@ -1,0 +1,14 @@
+# Dart / Flutter
+.dart_tool/
+build/
+# Library packages don't commit lock files:
+# https://dart.dev/tools/pub/private-files#pubspec-lock
+pubspec.lock
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# macOS
+.DS_Store
