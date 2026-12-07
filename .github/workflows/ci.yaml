@@ -33,6 +33,10 @@ jobs:
         working-directory: packages/authopia_core
         run: dart test
 
+      - name: Test authopia_dio
+        working-directory: packages/authopia_dio
+        run: dart test
+
       - name: Test authopia
         working-directory: packages/authopia
         run: flutter test

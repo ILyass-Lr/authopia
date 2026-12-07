@@ -40,17 +40,27 @@ In client projects, auth ate the most time and testing:
   don't trim; normalization is the field's job.
 - **Flows are a pure-Dart state machine.** Sealed `AuthStep` (`SignInStep`,
   `SignUpStep(index)`, `ForgotPasswordStep`, `OtpStep(purpose, target)`,
-  `NewPasswordStep(resetToken)`, `Authenticated(session)`). Navigation is
-  derived from state; the package never pushes routes.
-- **OTP purpose is explicit:** sealed `OtpPurpose` (`VerifySignUp`,
-  `SignInChallenge(challengeId)`, `ResetPassword`), and the endpoint is chosen
-  by an exhaustive switch on it.
+  `NewPasswordStep(identifier, code, resetToken?)`, `Authenticated(session)`).
+  Navigation is derived from state; the package never pushes routes.
+  `AuthMachine.dispatch(event)` drives it; events that don't apply to the
+  current step are ignored; `back`/`goToSignIn` work mid-call and the late
+  response is dropped. Every transition is listed in `auth_machine.dart` and
+  tested in `test/flow/`.
+- **OTP purpose is explicit:** sealed `OtpPurpose` (`VerifySignUp(identifier)`,
+  `SignInChallenge(challengeId)`, `ResetPassword(identifier)`), and the
+  endpoint is chosen by an exhaustive switch on it.
+- **Unverified account at sign-in** (`AccountNotVerified` from the app's
+  mapper) jumps to the sign-up code step and resends the code.
 - **Sign-up is a list of steps** (`steps: [SignUpStepSpec(fields: ...)]`).
   v1 allows exactly one step; multi-step comes later without breaking the API.
 - **Networking:** one base URL. Each endpoint = method + path + `body:` mapper
   (form → JSON via the app's DTO) + `parse:` mapper (JSON → app DTO).
-  HTTP goes through an injected `AuthTransport` (default on `package:http`,
-  Dio adapter later). DTOs stay in the app.
+  HTTP goes through an injected `AuthTransport`: `HttpAuthTransport` (on
+  `package:http`, in core, zero setup) or `DioAuthTransport` in the separate
+  `authopia_dio` package, which takes the app's own `Dio` instance so its
+  interceptors and options apply. Dio stays out of core so non-Dio apps
+  don't pull it in. Transports return every status as a response; only "no
+  response" throws. DTOs stay in the app.
 - **Headless UI.** `authopia` imports only `package:flutter/widgets.dart`,
   never Material/Cupertino (a test enforces this). Apps implement `AuthSkin`
   (`textField`, `otpInput`, `primaryAction`, `failure`, `layout`). The package
@@ -77,6 +87,12 @@ In client projects, auth ate the most time and testing:
   single-call APIs (`verifyReset` optional).
 - **Session type `S` is generic** (`AuthConfig<S>`); name it explicitly when
   endpoints use dot shorthands, inference can't see through them.
+- **Failures: app mapper first, status defaults second.** Production
+  backends put meaning in body codes (Firebase/Cognito always 400) or
+  per-field text (Laravel/Django), so `AuthEndpoints.failure` is the main
+  path; `defaultFailure` is reliable only for 429, 5xx and network errors.
+  No `AccountNotFound` (don't reveal accounts). `ServerMessage(text)` is the
+  one deliberate exception to "errors are codes": server-written field text.
 - **Out of scope for v1:** token refresh/session storage (expose a
   `SessionStore` interface only), social login, passkeys.
 - **Out of scope entirely: file uploads.** No auth flow needs them (uploads
@@ -102,6 +118,7 @@ Pub workspace. Run `flutter pub get` from the root.
 
 ```
 packages/authopia_core   # pure Dart: rules, errors, config, flow machine
+packages/authopia_dio    # pure Dart: DioAuthTransport on the app's Dio
 packages/authopia        # Flutter: view models, headless widgets, AuthSkin
 packages/authopia_testing  # (Phase 4) fakes, pairwise matrix, scenarios
 ```
@@ -112,6 +129,7 @@ Checks (same as CI):
 dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
 (cd packages/authopia_core && dart test)
+(cd packages/authopia_dio && dart test)
 (cd packages/authopia && flutter test)
 ```
 
@@ -124,10 +142,10 @@ Build bottom-up: pure Dart first, Flutter last.
 | 0. Setup | Workspace, packages, strict lints, CI, license | CI green on empty project | Done |
 | 1. Validation (core) | `FieldError`, `Rule`, built-in rules (required, length, pattern, email, phone, password strength, sameAs, date/time + minAge), value types, JSON codec + custom rule registry | Unit tests incl. JSON round-trip and unknown-rule handling | Done |
 | 2. Config (core) | Identifier kinds, field specs (incl. parse/normalize step before rules), sign-up steps (1 in v1), endpoint specs + mappers, 3–4 presets | Last three client projects expressible as preset + small overrides | Done |
-| 3. Flow machine (core) | `AuthStep`, `OtpPurpose`, events, transitions, `AuthTransport` | Transition tests for sign-in, sign-up, OTP, reset, back, resend | Next |
-| 4. Testing package | `authopia_testing`: recording fake transport, pairwise generator, scenario runner | Pairwise matrix runs in CI | |
+| 3. Flow machine (core) | `AuthStep`, `OtpPurpose`, events, transitions, `AuthTransport` | Transition tests for sign-in, sign-up, OTP, reset, back, resend | Done |
+| 4. Testing package | `authopia_testing`: recording fake transport, pairwise generator, scenario runner | Pairwise matrix runs in CI | Next |
 | 5. Flutter layer | Riverpod view models, controllers/focus, `FieldViewState`, `AuthSkin`, `AuthFlow`, builder API, overrides | Widget tests pass with a test skin | |
 | 6. Ship 0.1.0 | Example app (Material skin), dartdoc, CHANGELOG, `pana` check, final name, publish | Published, high pub points | |
-| Later | Multi-step sign-up, material/cupertino skin packages, Dio adapter, Mason brick, maybe a standalone validation package for non-auth forms | | |
+| Later | Multi-step sign-up, material/cupertino skin packages, Mason brick, maybe a standalone validation package for non-auth forms | | |
 
 Update the Status column when a phase lands.

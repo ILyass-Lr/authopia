@@ -22,6 +22,7 @@ flutter pub get
 dart format .
 dart analyze --fatal-infos
 (cd packages/authopia_core && dart test)
+(cd packages/authopia_dio && dart test)
 (cd packages/authopia && flutter test)
 ```
 

@@ -1,0 +1,20 @@
+name: authopia_dio
+description: >-
+  Dio transport for Authopia: runs the auth flows' HTTP calls through your
+  app's own Dio instance, with its interceptors and options.
+version: 0.0.1
+publish_to: none # Remove before the first release.
+# repository: https://github.com/<owner>/authopia
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  authopia_core: ^0.0.1
+  dio: ^5.11.1
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
