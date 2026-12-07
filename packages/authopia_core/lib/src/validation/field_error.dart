@@ -39,6 +39,8 @@ sealed class FieldError {
     TooYoung(:final minAge) => [minAge],
     MustBeBefore(:final otherField) => [otherField],
     MustBeAfter(:final otherField) => [otherField],
+    InvalidOtpCode(:final length) => [length],
+    ServerMessage(:final text) => [text],
     TooShort(:final min) => [min],
     TooLong(:final max) => [max],
     PatternMismatch(:final name) => [name],
@@ -241,5 +243,27 @@ final class const InvalidEmailOrPhone() extends FieldError {
 /// The value is not one of the field's options.
 final class const InvalidChoice() extends FieldError {
   /// Creates an [InvalidChoice] error.
+  this;
+}
+
+/// A submitted one-time code is not exactly [length] digits.
+final class const InvalidOtpCode(
+  /// The number of digits a code has.
+  final int length,
+) extends FieldError {
+  /// Creates an [InvalidOtpCode] error.
+  this;
+}
+
+/// An error the server described in words, for backends that return field
+/// errors as text (often already translated) instead of codes.
+///
+/// The one deliberate exception to "errors are codes": the text comes from
+/// the server, so the app shows it as-is.
+final class const ServerMessage(
+  /// The server's message.
+  final String text,
+) extends FieldError {
+  /// Creates a [ServerMessage] error.
   this;
 }

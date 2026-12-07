@@ -27,6 +27,8 @@ String _message(FieldError error) => switch (error) {
   TooYoung(:final minAge) => 'age $minAge',
   MustBeBefore(:final otherField) => 'before $otherField',
   MustBeAfter(:final otherField) => 'after $otherField',
+  InvalidOtpCode(:final length) => 'otp $length',
+  ServerMessage(:final text) => text,
   AppError(:final code) => code,
 };
 

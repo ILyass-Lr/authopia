@@ -4,6 +4,15 @@ import 'package:test/test.dart';
 /// Stands in for an app's session DTO.
 final class Session(final String token) {
   factory fromJson(Json json) => Session(json['token']! as String);
+
+  @override
+  bool operator ==(Object other) => other is Session && other.token == token;
+
+  @override
+  int get hashCode => token.hashCode;
+
+  @override
+  String toString() => 'Session($token)';
 }
 
 Json _identifier(Identifier identifier) => switch (identifier) {

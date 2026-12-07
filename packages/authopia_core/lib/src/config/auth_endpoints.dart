@@ -1,5 +1,72 @@
+import '../flow/auth_failure.dart';
+import '../transport/auth_transport.dart';
 import 'endpoint.dart';
 import 'requests.dart';
+
+/// Names each endpoint of [AuthEndpoints]. Transport requests carry it, so
+/// failure mappers and test fakes know which call they are looking at.
+enum AuthCall {
+  /// [AuthEndpoints.signIn].
+  signIn,
+
+  /// [AuthEndpoints.verifySignInChallenge].
+  verifySignInChallenge,
+
+  /// [AuthEndpoints.resendSignInChallenge].
+  resendSignInChallenge,
+
+  /// [AuthEndpoints.signUp].
+  signUp,
+
+  /// [AuthEndpoints.verifySignUp].
+  verifySignUp,
+
+  /// [AuthEndpoints.resendSignUpOtp].
+  resendSignUpOtp,
+
+  /// [AuthEndpoints.requestReset].
+  requestReset,
+
+  /// [AuthEndpoints.verifyReset].
+  verifyReset,
+
+  /// [AuthEndpoints.resetPassword].
+  resetPassword,
+}
+
+/// Reads an error response as an [AuthFailure], or returns `null` to fall
+/// back to the defaults (`defaultFailure`).
+///
+/// Most backends need one: their meaning is in a body code or in per-field
+/// text, not in the status. A body code (Firebase, Supabase, most custom
+/// APIs):
+///
+/// ```dart
+/// failure: (call, response) => switch (response.body?['error']) {
+///   'INVALID_LOGIN_CREDENTIALS' => const InvalidCredentials(),
+///   'EMAIL_EXISTS' => const AccountExists(),
+///   'EMAIL_NOT_VERIFIED' => const AccountNotVerified(),
+///   _ => null,
+/// },
+/// ```
+///
+/// Per-field text (Laravel, Django):
+///
+/// ```dart
+/// failure: (call, response) => switch (response) {
+///   TransportResponse(statusCode: 422, body: {'errors': final Map errors}) =>
+///     ServerFieldErrors({
+///       for (final MapEntry(:key, :value) in errors.entries)
+///         if (value case [final String first, ...])
+///           key as String: ServerMessage(first),
+///     }),
+///   _ => null,
+/// },
+/// ```
+typedef FailureMapper = AuthFailure? Function(
+  AuthCall call,
+  TransportResponse response,
+);
 
 /// The app's auth backend: one base URL and the endpoints the configured
 /// flows call.
@@ -43,21 +110,24 @@ final class AuthEndpoints<S>({
 
   /// Sets the new password. Needed with `ForgotPassword.otp`.
   final Endpoint<ResetPasswordRequest, S>? resetPassword,
+
+  /// Reads error responses as failures. Runs before the defaults.
+  final FailureMapper? failure,
 }) {
   /// Creates the endpoint set.
   this;
 
-  /// Every set endpoint, by parameter name, for checks that only read
-  /// [Endpoint.method] and [Endpoint.path].
-  Map<String, Endpoint<Object?, Object?>> get all => {
-    'signIn': signIn,
-    'verifySignInChallenge': ?verifySignInChallenge,
-    'resendSignInChallenge': ?resendSignInChallenge,
-    'signUp': ?signUp,
-    'verifySignUp': ?verifySignUp,
-    'resendSignUpOtp': ?resendSignUpOtp,
-    'requestReset': ?requestReset,
-    'verifyReset': ?verifyReset,
-    'resetPassword': ?resetPassword,
+  /// Every set endpoint, for code that only reads [Endpoint.method] and
+  /// [Endpoint.path].
+  Map<AuthCall, Endpoint<Object?, Object?>> get all => {
+    AuthCall.signIn: signIn,
+    AuthCall.verifySignInChallenge: ?verifySignInChallenge,
+    AuthCall.resendSignInChallenge: ?resendSignInChallenge,
+    AuthCall.signUp: ?signUp,
+    AuthCall.verifySignUp: ?verifySignUp,
+    AuthCall.resendSignUpOtp: ?resendSignUpOtp,
+    AuthCall.requestReset: ?requestReset,
+    AuthCall.verifyReset: ?verifyReset,
+    AuthCall.resetPassword: ?resetPassword,
   };
 }

@@ -396,7 +396,11 @@ final class AuthConfig<S>({
       if (endpoints.signInChallenge == null) {
         yield missing('signInChallenge', 'by SecondFactor.otp');
       }
-      if (endpoints.verifySignInChallenge == null) {
+      if (endpoints.verifySignInChallenge case final verify?
+          when verify.parse == null) {
+        yield 'endpoints.verifySignInChallenge needs a parse function: the '
+            'second factor must end with a session.';
+      } else if (endpoints.verifySignInChallenge == null) {
         yield missing('verifySignInChallenge', 'by SecondFactor.otp');
       }
     }
@@ -408,9 +412,10 @@ final class AuthConfig<S>({
         yield missing('resetPassword', 'by ForgotPassword.otp');
       }
     }
-    for (final MapEntry(key: name, value: endpoint) in endpoints.all.entries) {
+    for (final MapEntry(key: call, value: endpoint) in endpoints.all.entries) {
       if (!endpoint.path.startsWith('/')) {
-        yield 'endpoints.$name: path "${endpoint.path}" must start with "/".';
+        yield 'endpoints.${call.name}: path "${endpoint.path}" must start '
+            'with "/".';
       }
     }
   }

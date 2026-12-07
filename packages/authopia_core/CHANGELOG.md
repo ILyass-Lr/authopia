@@ -1,5 +1,14 @@
 ## Unreleased
 
+- Flow machine: `AuthMachine<S>` with `dispatch(AuthEvent)`, `state` and a
+  `states` stream; sealed `AuthStep`, `OtpPurpose`, `AuthEvent`,
+  `AuthFailure`, plus `AuthNotice`. Covers sign-in (with second factor and
+  unverified accounts), sign-up with or without code, password reset with or
+  without `verifyReset`, back, resend cooldowns and stale responses.
+- Transport: `AuthTransport` interface, `HttpAuthTransport` on
+  `package:http`, `AuthCall`, `FailureMapper` and `defaultFailure`.
+- New errors: `InvalidOtpCode`, `ServerMessage`.
+
 - Config: `AuthConfig<S>` with independent axes (`IdentifierSpec`,
   `SignUpVerification`, `SecondFactor`, `ForgotPassword`), validated at
   construction (`AuthConfigException` lists every problem).

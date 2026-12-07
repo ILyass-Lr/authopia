@@ -403,8 +403,10 @@ void main() {
 
   test('endpoint shorthands set the method', () {
     final all = endpoints().all;
-    expect(all['signIn']!.method, HttpMethod.post);
-    expect(all['signIn']!.path, '/auth/login');
-    expect(all, isNot(contains('signInChallenge')));
+    expect(all[AuthCall.signIn]!.method, HttpMethod.post);
+    expect(all[AuthCall.signIn]!.path, '/auth/login');
+    // The fixture sets every endpoint but resendSignInChallenge.
+    expect(all.keys, isNot(contains(AuthCall.resendSignInChallenge)));
+    expect(all, hasLength(AuthCall.values.length - 1));
   });
 }
