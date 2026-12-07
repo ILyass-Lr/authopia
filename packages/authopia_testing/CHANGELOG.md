@@ -1,4 +1,12 @@
-## 0.0.1
+## 0.1.0 - 2026-12-07
 
-- `RecordingTransport`, `TestClock`, `Scenario` runner, `pairwise`
-  generator and the auth matrix with its journeys.
+First release.
+
+- `RecordingTransport`: a scripted fake that records every call.
+- `Scenario`: user actions, scripted replies, and the step and exact calls
+  each must lead to; fails with a readable `ScenarioFailure` under any test
+  framework.
+- `TestClock` for deterministic resend cooldowns.
+- `pairwise` generator and the auth matrix (22 cases over 7 axes), each run
+  through `journeys`; `exhaustiveAuthMatrix()` for all 640 valid
+  combinations.

@@ -1,7 +1,8 @@
 # Authopia
 
-Public Flutter package (pub.dev, not published yet) for headless, configurable
-auth flows: sign in, sign up, OTP verification, forgot/reset password.
+Flutter packages for headless, configurable auth flows: sign in, sign up,
+OTP verification, forgot/reset password. Released from GitHub (0.1.0); not on
+pub.dev yet (see RELEASING.md).
 
 The goal for consumers: declare a config (identifier type, fields, validation
 rules, endpoints + DTO mappers), provide a skin, drop in a widget, done.
@@ -144,8 +145,25 @@ In client projects, auth ate the most time and testing:
 - Dart 3.14+ (Flutter 3.50+). Use primary constructors, sealed classes,
   exhaustive switches, patterns, records, extension types, dot shorthands.
 - Strict analysis (see root `analysis_options.yaml`); public APIs need docs.
-- The name `authopia` is a working name; final name is chosen before first
-  publish. `publish_to: none` stays until then.
+- The name `authopia` is kept for the GitHub releases; renaming after apps
+  adopt it breaks their imports, so decide before pub.dev. `publish_to: none`
+  stays while releases are GitHub-only.
+
+## Releases
+
+- **Semantic versioning in lockstep:** every package shares one version and
+  one tag `v<version>`. Siblings depend on each other by `path:` so a git
+  dependency pinned to a tag pulls consistent versions of all of them (a
+  version constraint would send pub to pub.dev, where they don't exist).
+- **Breaking includes adding a subtype to a sealed type apps switch on**
+  (`FieldError`, `AuthFailure`, `AuthStep`, ...) and a method to `AuthSkin` or
+  `AuthTransport`. While `0.x`: breaking → minor, otherwise → patch.
+- Changelog entries go under `## Unreleased`;
+  `dart run tool/release.dart bump X.Y.Z` versions everything;
+  `check [--tag vX.Y.Z]` verifies; pushing the tag runs the release workflow
+  (CI, tag check, install check, GitHub Release from the changelogs).
+- `tool/install_check.dart` installs HEAD (or a ref) into a throwaway app
+  as git dependencies and analyzes code using all public packages.
 
 ## Repo layout
 
@@ -156,6 +174,8 @@ packages/authopia_core   # pure Dart: rules, errors, config, flow machine
 packages/authopia_dio    # pure Dart: DioAuthTransport on the app's Dio
 packages/authopia        # Flutter: view models, headless widgets, AuthSkin
 packages/authopia_testing  # pure Dart: recording transport, scenarios, pairwise matrix
+packages/authopia/example  # Flutter app: material_ui skin over an in-memory demo backend
+tool/                    # release.dart (check/bump/notes), install_check.dart
 ```
 
 Checks (same as CI). After changing a provider, regenerate first:
@@ -169,6 +189,9 @@ dart analyze --fatal-infos
 (cd packages/authopia_dio && dart test)
 (cd packages/authopia_testing && dart test)
 (cd packages/authopia && flutter test)
+(cd packages/authopia/example && flutter test)
+dart run tool/release.dart check
+dart run tool/install_check.dart   # committed HEAD only
 ```
 
 ## Plan
@@ -183,7 +206,7 @@ Build bottom-up: pure Dart first, Flutter last.
 | 3. Flow machine (core) | `AuthStep`, `OtpPurpose`, events, transitions, `AuthTransport` | Transition tests for sign-in, sign-up, OTP, reset, back, resend | Done |
 | 4. Testing package | `authopia_testing`: recording fake transport, pairwise generator, scenario runner | Pairwise matrix runs in CI | Done |
 | 5. Flutter layer | Riverpod view models, controllers/focus, `FieldViewState`, `AuthSkin`, `AuthFlow`, builder API, overrides | Widget tests pass with a test skin | Done |
-| 6. Ship 0.1.0 | Example app (`material_ui` skin), dartdoc, CHANGELOG, `pana` check, final name, publish | Published, high pub points | Next |
-| Later | Multi-step sign-up, `material_ui`/`cupertino_ui` skin packages, Mason brick, maybe a standalone validation package for non-auth forms | | |
+| 6. Ship 0.1.0 (GitHub) | Example app (`material_ui` skin + demo backend), dartdoc, CHANGELOGs, `pana`, lockstep semver tooling, release workflow, install check | dartdoc 0 warnings; core pana 160/160; release + install checks pass; tag `v0.1.0` | Done (tag on push) |
+| Later | pub.dev publishing (RELEASING.md checklist), multi-step sign-up, `material_ui`/`cupertino_ui` skin packages, Mason brick, maybe a standalone validation package for non-auth forms | | |
 
 Update the Status column when a phase lands.

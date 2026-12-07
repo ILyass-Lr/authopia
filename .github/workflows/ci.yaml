@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The release workflow runs these checks before publishing.
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -14,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The install check clones this repository; it needs the history.
+          fetch-depth: 0
 
       - uses: subosito/flutter-action@v2
         with:
@@ -51,3 +56,13 @@ jobs:
       - name: Test authopia
         working-directory: packages/authopia
         run: flutter test
+
+      - name: Test the example app
+        working-directory: packages/authopia/example
+        run: flutter test
+
+      - name: Versions are in lockstep
+        run: dart run tool/release.dart check
+
+      - name: Installs from git like an app would
+        run: dart run tool/install_check.dart

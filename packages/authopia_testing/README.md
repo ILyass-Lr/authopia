@@ -17,4 +17,18 @@ await Scenario('sign in', [
 ]).run(myConfig);
 ```
 
-> Status: early development. Not published yet.
+## Install
+
+Released from GitHub (not on pub.dev yet). Pin a release tag and replace
+`OWNER`:
+
+```yaml
+dev_dependencies:
+  authopia_testing:
+    git:
+      url: https://github.com/<you>/authopia.git
+      path: packages/authopia_testing
+      ref: v0.1.0
+```
+
+Requires Dart 3.14+. See [RELEASING.md](../../RELEASING.md) for versioning.

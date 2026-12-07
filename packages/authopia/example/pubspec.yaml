@@ -1,0 +1,28 @@
+name: authopia_example
+description: >-
+  Authopia example: the email-password preset with a Material skin, over an
+  in-memory demo backend.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  authopia:
+    path: ..
+  flutter:
+    sdk: flutter
+  material_ui: ^1.12.0
+
+dev_dependencies:
+  authopia_testing:
+    path: ../../authopia_testing
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

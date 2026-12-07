@@ -1,0 +1,44 @@
+name: Release
+
+# Push a tag `v<version>` (matching every package's version) to publish a
+# GitHub Release. See RELEASING.md.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yaml
+
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Tag matches the package versions
+        run: dart run tool/release.dart check --tag "$GITHUB_REF_NAME"
+
+      - name: Installs from git at the tag
+        run: dart run tool/install_check.dart --ref "$GITHUB_REF_NAME"
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dart run tool/release.dart notes > release-notes.md
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" \
+            --title "Authopia $GITHUB_REF_NAME" \
+            --notes-file release-notes.md $prerelease

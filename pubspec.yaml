@@ -12,6 +12,7 @@ workspace:
   - packages/authopia_dio
   - packages/authopia_testing
   - packages/authopia
+  - packages/authopia/example
 
 dev_dependencies:
   lints: ^6.0.0
