@@ -65,6 +65,18 @@ In client projects, auth ate the most time and testing:
   View = headless widgets + skin.
 - **Phone parsing** goes behind a `PhoneParser` interface (libphonenumber port
   as default); never hand-rolled.
+- **Config is checked at construction.** `AuthConfig` collects every
+  inconsistency (missing endpoint for an axis, rule naming a field that
+  doesn't exist, unreachable OTP channel, ...) into one
+  `AuthConfigException`. A config that builds is one the flows can run.
+- **Field kinds own their parse step and built-in rules** (identifier
+  validity, required password, ISO shape, choice membership); `rules` are
+  the app's and are what per-form overrides replace.
+- **An endpoint that may return a session but has no `parse`** sends the
+  user to sign-in instead. Reset supports both "verify → token → reset" and
+  single-call APIs (`verifyReset` optional).
+- **Session type `S` is generic** (`AuthConfig<S>`); name it explicitly when
+  endpoints use dot shorthands, inference can't see through them.
 - **Out of scope for v1:** token refresh/session storage (expose a
   `SessionStore` interface only), social login, passkeys.
 - **Out of scope entirely: file uploads.** No auth flow needs them (uploads
@@ -111,8 +123,8 @@ Build bottom-up: pure Dart first, Flutter last.
 |---|---|---|---|
 | 0. Setup | Workspace, packages, strict lints, CI, license | CI green on empty project | Done |
 | 1. Validation (core) | `FieldError`, `Rule`, built-in rules (required, length, pattern, email, phone, password strength, sameAs, date/time + minAge), value types, JSON codec + custom rule registry | Unit tests incl. JSON round-trip and unknown-rule handling | Done |
-| 2. Config (core) | Identifier kinds, field specs (incl. parse/normalize step before rules), sign-up steps (1 in v1), endpoint specs + mappers, 3–4 presets | Last three client projects expressible as preset + small overrides | Next |
-| 3. Flow machine (core) | `AuthStep`, `OtpPurpose`, events, transitions, `AuthTransport` | Transition tests for sign-in, sign-up, OTP, reset, back, resend | |
+| 2. Config (core) | Identifier kinds, field specs (incl. parse/normalize step before rules), sign-up steps (1 in v1), endpoint specs + mappers, 3–4 presets | Last three client projects expressible as preset + small overrides | Done |
+| 3. Flow machine (core) | `AuthStep`, `OtpPurpose`, events, transitions, `AuthTransport` | Transition tests for sign-in, sign-up, OTP, reset, back, resend | Next |
 | 4. Testing package | `authopia_testing`: recording fake transport, pairwise generator, scenario runner | Pairwise matrix runs in CI | |
 | 5. Flutter layer | Riverpod view models, controllers/focus, `FieldViewState`, `AuthSkin`, `AuthFlow`, builder API, overrides | Widget tests pass with a test skin | |
 | 6. Ship 0.1.0 | Example app (Material skin), dartdoc, CHANGELOG, `pana` check, final name, publish | Published, high pub points | |

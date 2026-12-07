@@ -23,6 +23,8 @@ sealed class FieldError {
     Required() ||
     InvalidEmail() ||
     InvalidPhone() ||
+    InvalidEmailOrPhone() ||
+    InvalidChoice() ||
     MissingDigit() ||
     MissingUppercase() ||
     MissingLowercase() ||
@@ -226,5 +228,18 @@ final class const MustBeAfter(
   final String otherField,
 ) extends FieldError {
   /// Creates a [MustBeAfter] error.
+  this;
+}
+
+/// The value is neither a well-formed email address nor something that
+/// looks like a phone number (a field that accepts either).
+final class const InvalidEmailOrPhone() extends FieldError {
+  /// Creates an [InvalidEmailOrPhone] error.
+  this;
+}
+
+/// The value is not one of the field's options.
+final class const InvalidChoice() extends FieldError {
+  /// Creates an [InvalidChoice] error.
   this;
 }

@@ -1,5 +1,17 @@
 ## Unreleased
 
+- Config: `AuthConfig<S>` with independent axes (`IdentifierSpec`,
+  `SignUpVerification`, `SecondFactor`, `ForgotPassword`), validated at
+  construction (`AuthConfigException` lists every problem).
+- Presets: `AuthConfig.emailPassword`, `.phonePassword`,
+  `.emailOrPhonePassword`.
+- Field specs (`identifier`, `text`, `password`, `confirmPassword`,
+  `checkbox`, `date`, `choice`) with a parse step before rules, built-in
+  rules, `withRules` and whole-form validation on canonical values.
+- Endpoints: `Endpoint<Req, Res>` with `body`/`parse` mappers, typed
+  request objects, `AuthEndpoints<S>`.
+- New errors: `InvalidEmailOrPhone`, `InvalidChoice`.
+
 - Validation: sealed `FieldError` codes, sealed `Rule` with built-in rules
   (`required`, `minLength`, `maxLength`, `pattern`, `email`, `phone`,
   `hasDigit`, `hasUppercase`, `hasLowercase`, `hasSymbol`, `sameAs`,
