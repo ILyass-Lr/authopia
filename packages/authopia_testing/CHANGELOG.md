@@ -1,3 +1,7 @@
+## 0.1.2 - 2026-12-07
+
+- No changes; released with the other Authopia packages.
+
 ## 0.1.1 - 2026-12-07
 
 - Fix the repository and issue tracker URLs (released with a

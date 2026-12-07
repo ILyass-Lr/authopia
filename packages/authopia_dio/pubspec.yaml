@@ -2,7 +2,7 @@ name: authopia_dio
 description: >-
   Dio transport for Authopia: runs the auth flows' HTTP calls through your
   app's own Dio instance, with its interceptors and options.
-version: 0.1.1
+version: 0.1.2
 publish_to: none # GitHub releases only for now; see RELEASING.md.
 repository: https://github.com/ILyass-Lr/authopia
 issue_tracker: https://github.com/ILyass-Lr/authopia/issues

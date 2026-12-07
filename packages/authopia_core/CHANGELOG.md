@@ -1,4 +1,4 @@
-## Unreleased
+## 0.1.2 - 2026-12-07
 
 - `AuthConfig` rejects a sign-up identifier that sign-in does not accept
   (for example sign-up by phone, sign-in by email), so new users can't be
