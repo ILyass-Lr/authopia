@@ -10,6 +10,7 @@ environment:
 workspace:
   - packages/authopia_core
   - packages/authopia_dio
+  - packages/authopia_testing
   - packages/authopia
 
 dev_dependencies:

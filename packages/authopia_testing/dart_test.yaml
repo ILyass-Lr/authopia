@@ -1,0 +1,5 @@
+tags:
+  # Every valid config combination instead of the pairwise matrix.
+  # Run with: dart test -t exhaustive --run-skipped
+  exhaustive:
+    skip: "Opt-in: dart test -t exhaustive --run-skipped"

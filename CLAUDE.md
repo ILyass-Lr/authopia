@@ -43,8 +43,10 @@ In client projects, auth ate the most time and testing:
   `NewPasswordStep(identifier, code, resetToken?)`, `Authenticated(session)`).
   Navigation is derived from state; the package never pushes routes.
   `AuthMachine.dispatch(event)` drives it; events that don't apply to the
-  current step are ignored; `back`/`goToSignIn` work mid-call and the late
-  response is dropped. Every transition is listed in `auth_machine.dart` and
+  current step are ignored; `back`/`goToSignIn` (and `restart`/`dispose`)
+  work mid-call: they cancel the request via a `CancelSignal` that each
+  transport maps to its own abort (`abortTrigger`, Dio `CancelToken`), and
+  any late response is dropped anyway. Every transition is listed in `auth_machine.dart` and
   tested in `test/flow/`.
 - **OTP purpose is explicit:** sealed `OtpPurpose` (`VerifySignUp(identifier)`,
   `SignInChallenge(challengeId)`, `ResetPassword(identifier)`), and the
@@ -99,10 +101,19 @@ In client projects, auth ate the most time and testing:
   happen in post-auth forms), so no `FileRule`, file errors or multipart
   transport. If the validation layer is ever reused for general forms, split
   it into its own package and add file rules there, not in authopia.
-- **Combinatorics belongs in testing.** `authopia_testing` will provide a fake
-  transport that records calls, a pairwise config generator (every pair of
-  axis values covered, ~15–18 configs instead of ~90) and scripted scenarios
-  that assert next step and endpoint called.
+- **Combinatorics belongs in testing.** `authopia_testing` provides
+  `RecordingTransport` (scripted fake), `Scenario` (actions + replies →
+  expected `StepKind` and exact endpoint calls; throws `ScenarioFailure`, so
+  it works under `test` and `flutter_test`), a deterministic `pairwise`
+  generator, and the auth matrix: 7 axes (identifier, sign-up, second
+  factor, reset, verifyReset, resend, sessionAfter), 22 pairwise cases
+  instead of 640 valid ones. Each case runs `journeys(case)`, which are
+  written from the axes alone (an independent oracle for the transition
+  table, not a replay of the machine). The full 640 run is opt-in:
+  `dart test -t exhaustive --run-skipped` in `authopia_testing`.
+- **Fakes over mocks for the transport** (mocktail considered and rejected
+  for it: scripted protocol, and it would be a dependency forced on apps).
+  Mocktail may fit Phase 5 view-model interaction checks.
 
 ## Language and style
 
@@ -120,7 +131,7 @@ Pub workspace. Run `flutter pub get` from the root.
 packages/authopia_core   # pure Dart: rules, errors, config, flow machine
 packages/authopia_dio    # pure Dart: DioAuthTransport on the app's Dio
 packages/authopia        # Flutter: view models, headless widgets, AuthSkin
-packages/authopia_testing  # (Phase 4) fakes, pairwise matrix, scenarios
+packages/authopia_testing  # pure Dart: recording transport, scenarios, pairwise matrix
 ```
 
 Checks (same as CI):
@@ -130,6 +141,7 @@ dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
 (cd packages/authopia_core && dart test)
 (cd packages/authopia_dio && dart test)
+(cd packages/authopia_testing && dart test)
 (cd packages/authopia && flutter test)
 ```
 
@@ -143,8 +155,8 @@ Build bottom-up: pure Dart first, Flutter last.
 | 1. Validation (core) | `FieldError`, `Rule`, built-in rules (required, length, pattern, email, phone, password strength, sameAs, date/time + minAge), value types, JSON codec + custom rule registry | Unit tests incl. JSON round-trip and unknown-rule handling | Done |
 | 2. Config (core) | Identifier kinds, field specs (incl. parse/normalize step before rules), sign-up steps (1 in v1), endpoint specs + mappers, 3–4 presets | Last three client projects expressible as preset + small overrides | Done |
 | 3. Flow machine (core) | `AuthStep`, `OtpPurpose`, events, transitions, `AuthTransport` | Transition tests for sign-in, sign-up, OTP, reset, back, resend | Done |
-| 4. Testing package | `authopia_testing`: recording fake transport, pairwise generator, scenario runner | Pairwise matrix runs in CI | Next |
-| 5. Flutter layer | Riverpod view models, controllers/focus, `FieldViewState`, `AuthSkin`, `AuthFlow`, builder API, overrides | Widget tests pass with a test skin | |
+| 4. Testing package | `authopia_testing`: recording fake transport, pairwise generator, scenario runner | Pairwise matrix runs in CI | Done |
+| 5. Flutter layer | Riverpod view models, controllers/focus, `FieldViewState`, `AuthSkin`, `AuthFlow`, builder API, overrides | Widget tests pass with a test skin | Next |
 | 6. Ship 0.1.0 | Example app (Material skin), dartdoc, CHANGELOG, `pana` check, final name, publish | Published, high pub points | |
 | Later | Multi-step sign-up, material/cupertino skin packages, Mason brick, maybe a standalone validation package for non-auth forms | | |
 

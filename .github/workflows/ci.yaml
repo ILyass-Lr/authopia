@@ -37,6 +37,10 @@ jobs:
         working-directory: packages/authopia_dio
         run: dart test
 
+      - name: Test authopia_testing (pairwise matrix)
+        working-directory: packages/authopia_testing
+        run: dart test
+
       - name: Test authopia
         working-directory: packages/authopia
         run: flutter test

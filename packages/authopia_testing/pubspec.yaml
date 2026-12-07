@@ -1,0 +1,20 @@
+name: authopia_testing
+description: >-
+  Test kit for Authopia: a recording fake transport, a pairwise config
+  matrix and scripted scenarios that check steps and endpoint calls.
+version: 0.0.1
+publish_to: none # Remove before the first release.
+# repository: https://github.com/<owner>/authopia
+
+environment:
+  sdk: ^3.14.0
+
+resolution: workspace
+
+dependencies:
+  authopia_core: ^0.0.1
+  collection: ^1.19.1
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
