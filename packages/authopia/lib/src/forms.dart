@@ -1,0 +1,291 @@
+import 'package:authopia_core/authopia_core.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'auth_skin.dart';
+import 'form_view_model.dart';
+import 'otp_view_model.dart';
+import 'providers.dart';
+import 'view_states.dart';
+
+/// Everything a custom form layout needs, from a form's `builder`.
+final class AuthFormView(
+  /// The step being shown.
+  final AuthStep<Object?> step, {
+
+  /// The fields, in order. Switch on them to draw each kind.
+  required final List<FieldViewState> fields,
+
+  /// The main button.
+  required final ActionViewState action,
+
+  /// Secondary navigation.
+  required final List<LinkViewState> links,
+
+  /// Why the last call failed.
+  final AuthFailure? failure,
+
+  /// A one-off message.
+  final AuthNotice? notice,
+}) {
+  /// Creates the view.
+  this;
+
+  /// Whether a call is in flight.
+  bool get busy => action.busy;
+
+  /// The field named [name].
+  FieldViewState field(String name) =>
+      fields.firstWhere((field) => field.name == name);
+}
+
+/// Everything a custom code screen needs, from `OtpForm.builder`.
+final class OtpView(
+  /// The step being shown.
+  final OtpStep step, {
+
+  /// The code input.
+  required final OtpViewState otp,
+
+  /// The main button.
+  required final ActionViewState action,
+
+  /// Secondary navigation.
+  required final List<LinkViewState> links,
+
+  /// Why the last call failed.
+  final AuthFailure? failure,
+
+  /// A one-off message.
+  final AuthNotice? notice,
+}) {
+  /// Creates the view.
+  this;
+}
+
+/// Builds a custom layout for a form.
+typedef AuthFormBuilder = Widget Function(
+  BuildContext context,
+  AuthFormView view,
+);
+
+/// Builds a custom layout for the code step.
+typedef OtpFormBuilder = Widget Function(BuildContext context, OtpView view);
+
+/// A form drawn by a skin, or by a builder for a custom layout. Use inside
+/// an `AuthScope` (or `AuthFlow`).
+abstract class AuthFormWidget extends ConsumerWidget {
+  /// Creates the form with exactly one of [skin] and [builder].
+  const AuthFormWidget({super.key, this.skin, this.builder})
+    : assert((skin == null) != (builder == null), 'Give a skin or a builder');
+
+  /// Draws the form, unless [builder] is given.
+  final AuthSkin? skin;
+
+  /// Draws the form instead of a skin.
+  final AuthFormBuilder? builder;
+
+  /// Which form this is.
+  AuthFormId get form;
+
+  /// The main button of this form.
+  AuthAction get action;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final flow = ref.watch(authStateProvider);
+    ref.watch(authFormProvider(form));
+    final model = ref.read(authFormProvider(form).notifier);
+    final config = ref.watch(authEnvironmentProvider).config;
+    void dispatch(AuthEvent event) =>
+        ref.read(authStateProvider.notifier).dispatch(event).ignore();
+
+    final view = AuthFormView(
+      flow.step,
+      fields: model.fieldViews(enabled: !flow.busy),
+      action: ActionViewState(
+        action,
+        busy: flow.busy,
+        enabled: !flow.busy,
+        onPressed: () => model.submit().ignore(),
+      ),
+      links: [
+        for (final link in _links(form, config))
+          LinkViewState(
+            link,
+            enabled: true,
+            onPressed: () => dispatch(switch (link) {
+              AuthLink.createAccount => const .goToSignUp(),
+              AuthLink.forgotPassword => const .goToForgotPassword(),
+              AuthLink.signIn => const .goToSignIn(),
+              AuthLink.back => const .back(),
+            }),
+          ),
+      ],
+      failure: flow.failure,
+      notice: flow.notice,
+    );
+    if (builder case final builder?) return builder(context, view);
+    final skin = this.skin!;
+    return skin.layout(
+      context,
+      AuthScreen(
+        flow.step,
+        fields: [
+          for (final field in view.fields) skinField(context, skin, field),
+        ],
+        primary: skin.primaryAction(context, view.action),
+        links: [for (final link in view.links) skin.link(context, link)],
+        failure: switch (view.failure) {
+          final failure? => skin.failure(context, failure),
+          null => null,
+        },
+        notice: switch (view.notice) {
+          final notice? => skin.notice(context, notice),
+          null => null,
+        },
+      ),
+    );
+  }
+
+  static List<AuthLink> _links(AuthFormId form, AuthConfig<Object?> config) =>
+      switch (form) {
+        AuthFormId.signIn => [
+          if (config.signUp != null) AuthLink.createAccount,
+          if (config.forgotPassword is OtpForgotPassword)
+            AuthLink.forgotPassword,
+        ],
+        AuthFormId.signUp => [AuthLink.signIn],
+        AuthFormId.forgotPassword => [AuthLink.back],
+        AuthFormId.newPassword => [AuthLink.back],
+      };
+}
+
+/// The sign-in form.
+class SignInForm extends AuthFormWidget {
+  /// Draws the form with [skin].
+  const SignInForm({super.key, required AuthSkin super.skin});
+
+  /// Draws the form with [builder].
+  const SignInForm.builder(AuthFormBuilder builder, {super.key})
+    : super(builder: builder);
+
+  @override
+  AuthFormId get form => AuthFormId.signIn;
+
+  @override
+  AuthAction get action => AuthAction.signIn;
+}
+
+/// The sign-up form.
+class SignUpForm extends AuthFormWidget {
+  /// Draws the form with [skin].
+  const SignUpForm({super.key, required AuthSkin super.skin});
+
+  /// Draws the form with [builder].
+  const SignUpForm.builder(AuthFormBuilder builder, {super.key})
+    : super(builder: builder);
+
+  @override
+  AuthFormId get form => AuthFormId.signUp;
+
+  @override
+  AuthAction get action => AuthAction.signUp;
+}
+
+/// The form asking whose password to reset.
+class ForgotPasswordForm extends AuthFormWidget {
+  /// Draws the form with [skin].
+  const ForgotPasswordForm({super.key, required AuthSkin super.skin});
+
+  /// Draws the form with [builder].
+  const ForgotPasswordForm.builder(AuthFormBuilder builder, {super.key})
+    : super(builder: builder);
+
+  @override
+  AuthFormId get form => AuthFormId.forgotPassword;
+
+  @override
+  AuthAction get action => AuthAction.sendResetCode;
+}
+
+/// The new-password form, after a reset code.
+class NewPasswordForm extends AuthFormWidget {
+  /// Draws the form with [skin].
+  const NewPasswordForm({super.key, required AuthSkin super.skin});
+
+  /// Draws the form with [builder].
+  const NewPasswordForm.builder(AuthFormBuilder builder, {super.key})
+    : super(builder: builder);
+
+  @override
+  AuthFormId get form => AuthFormId.newPassword;
+
+  @override
+  AuthAction get action => AuthAction.setNewPassword;
+}
+
+/// The code step. Use inside an `AuthScope` (or `AuthFlow`).
+class OtpForm extends ConsumerWidget {
+  /// Draws the step with [skin].
+  const OtpForm({super.key, required AuthSkin this.skin}) : builder = null;
+
+  /// Draws the step with [builder].
+  const OtpForm.builder(OtpFormBuilder this.builder, {super.key}) : skin = null;
+
+  /// Draws the step, unless [builder] is given.
+  final AuthSkin? skin;
+
+  /// Draws the step instead of a skin.
+  final OtpFormBuilder? builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final flow = ref.watch(authStateProvider);
+    ref.watch(otpProvider);
+    final otp = ref.read(otpProvider.notifier).view(flow);
+    final step = flow.step;
+    if (otp == null || step is! OtpStep) return const SizedBox.shrink();
+
+    final view = OtpView(
+      step,
+      otp: otp,
+      action: ActionViewState(
+        AuthAction.verifyCode,
+        busy: flow.busy,
+        enabled: !flow.busy,
+        onPressed: otp.submit,
+      ),
+      links: [
+        LinkViewState(
+          AuthLink.back,
+          onPressed: () => ref
+              .read(authStateProvider.notifier)
+              .dispatch(const .back())
+              .ignore(),
+        ),
+      ],
+      failure: flow.failure,
+      notice: flow.notice,
+    );
+    if (builder case final builder?) return builder(context, view);
+    final skin = this.skin!;
+    return skin.layout(
+      context,
+      AuthScreen(
+        step,
+        fields: [skin.otpInput(context, otp)],
+        primary: skin.primaryAction(context, view.action),
+        links: [for (final link in view.links) skin.link(context, link)],
+        failure: switch (view.failure) {
+          final failure? => skin.failure(context, failure),
+          null => null,
+        },
+        notice: switch (view.notice) {
+          final notice? => skin.notice(context, notice),
+          null => null,
+        },
+      ),
+    );
+  }
+}

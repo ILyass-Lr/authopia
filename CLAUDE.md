@@ -19,7 +19,10 @@ In client projects, auth ate the most time and testing:
 - **Compose, don't enumerate.** Config is built from independent axes
   (identifier kind × sign-up verification × sign-in second factor × reset
   channel). No preset per combination. Ship 3–4 named presets as shortcuts.
-- **Runtime config, no build_runner.** Rules change too often for codegen.
+- **Runtime config, no build_runner for apps.** Rules change too often for
+  codegen, so nothing an app writes (config, rules, skin) needs a generator.
+  Inside `authopia`, the Riverpod providers use `riverpod_generator`; the
+  `.g.dart` files are committed, so apps never run build_runner for us.
   Mason only later, for one-off per-app scaffolding (config + skin stubs).
 - **Validation rules are data.** Sealed `Rule` with `check(value, FormSnapshot)`
   so cross-field rules (confirm password) work. Each rule has a stable id and
@@ -63,15 +66,35 @@ In client projects, auth ate the most time and testing:
   interceptors and options apply. Dio stays out of core so non-Dio apps
   don't pull it in. Transports return every status as a response; only "no
   response" throws. DTOs stay in the app.
-- **Headless UI.** `authopia` imports only `package:flutter/widgets.dart`,
-  never Material/Cupertino (a test enforces this). Apps implement `AuthSkin`
-  (`textField`, `otpInput`, `primaryAction`, `failure`, `layout`). The package
-  provides `TextEditingController`s, `FocusNode`s and `FieldViewState`
-  (keyboard type, autofill hints, obscure, formatters, error). Two levels:
-  drop-in `AuthFlow(config:, skin:)` and `XForm.builder((context, vm) => ...)`.
-- **Riverpod only in `authopia`, never in `authopia_core`.** Per-form rule
-  overrides via `ProviderScope` overrides; scoped providers must declare
-  `dependencies`.
+- **Headless UI.** `authopia` imports only `package:flutter/widgets.dart` and
+  `package:flutter/services.dart`, never a design system: not
+  `flutter/material.dart`/`cupertino.dart` (deprecated since Flutter 3.47)
+  and not the `material_ui`/`cupertino_ui` packages that replace them, in
+  imports or in `dependencies` (a test enforces both). Apps implement
+  `AuthSkin`: `layout(context, AuthScreen)` gets named parts (step, fields,
+  primary, links, failure, notice), plus `textField`, `checkbox`,
+  `dateField`, `choiceField`, `otpInput`, `primaryAction`, `link`, `failure`,
+  `notice`. The package provides controllers, focus nodes and sealed
+  `FieldViewState`s (keyboard, autofill, obscure, capitalization, input
+  action, formatters, error); labels and messages are the skin's (it maps
+  the enums and error codes). Two levels: drop-in `AuthFlow(config:, skin:)`
+  and `XForm.builder((context, view) => ...)` inside an `AuthScope`.
+- **Errors show after a field loses focus or after submit**, then update
+  live. Errors from the last submit (incl. server `ServerMessage`s) stay
+  until their field is edited. The machine re-validates on submit and is
+  the authority.
+- **Riverpod only in `authopia`, never in `authopia_core`** (flutter_riverpod
+  3 with `@riverpod` codegen). `@Riverpod(keepAlive: true)` for what lives
+  as long as the scope (environment, machine, flow state, form view models,
+  so back keeps entered values); plain `@riverpod` (auto-dispose) for rule
+  overrides and the OTP view model (its countdown stops with the screen).
+  Notifier classes end in `Notifier`, which the generator strips
+  (`AuthStateNotifier` → `authStateProvider`). `AuthScope` overrides `authEnvironmentProvider` in a nested
+  `ProviderScope`; everything below declares `dependencies`. Per-form rule
+  overrides: `fieldRulesProvider((form:, field:))` (`null` = config rules;
+  built-in rules always kept), overridable from the root or a nested scope.
+  Providers erase the session type to `Object?`; `AuthFlow<S>` casts back.
+  Form view models live as long as the scope, so back keeps entered values.
 - **Architecture: MVVM**, not Clean Architecture. Model = config, rules,
   repository over `AuthTransport`. ViewModel = Riverpod `Notifier`s.
   View = headless widgets + skin.
@@ -113,7 +136,8 @@ In client projects, auth ate the most time and testing:
   `dart test -t exhaustive --run-skipped` in `authopia_testing`.
 - **Fakes over mocks for the transport** (mocktail considered and rejected
   for it: scripted protocol, and it would be a dependency forced on apps).
-  Mocktail may fit Phase 5 view-model interaction checks.
+  Not used in Phase 5 either: `AuthMachine` is final, and widget tests over
+  the real machine with `RecordingTransport` check more than mocks would.
 
 ## Language and style
 
@@ -134,7 +158,9 @@ packages/authopia        # Flutter: view models, headless widgets, AuthSkin
 packages/authopia_testing  # pure Dart: recording transport, scenarios, pairwise matrix
 ```
 
-Checks (same as CI):
+Checks (same as CI). After changing a provider, regenerate first:
+`(cd packages/authopia && dart run build_runner build)`; CI fails if the
+committed `.g.dart` files are stale.
 
 ```bash
 dart format --output=none --set-exit-if-changed .
@@ -156,8 +182,8 @@ Build bottom-up: pure Dart first, Flutter last.
 | 2. Config (core) | Identifier kinds, field specs (incl. parse/normalize step before rules), sign-up steps (1 in v1), endpoint specs + mappers, 3–4 presets | Last three client projects expressible as preset + small overrides | Done |
 | 3. Flow machine (core) | `AuthStep`, `OtpPurpose`, events, transitions, `AuthTransport` | Transition tests for sign-in, sign-up, OTP, reset, back, resend | Done |
 | 4. Testing package | `authopia_testing`: recording fake transport, pairwise generator, scenario runner | Pairwise matrix runs in CI | Done |
-| 5. Flutter layer | Riverpod view models, controllers/focus, `FieldViewState`, `AuthSkin`, `AuthFlow`, builder API, overrides | Widget tests pass with a test skin | Next |
-| 6. Ship 0.1.0 | Example app (Material skin), dartdoc, CHANGELOG, `pana` check, final name, publish | Published, high pub points | |
-| Later | Multi-step sign-up, material/cupertino skin packages, Mason brick, maybe a standalone validation package for non-auth forms | | |
+| 5. Flutter layer | Riverpod view models, controllers/focus, `FieldViewState`, `AuthSkin`, `AuthFlow`, builder API, overrides | Widget tests pass with a test skin | Done |
+| 6. Ship 0.1.0 | Example app (`material_ui` skin), dartdoc, CHANGELOG, `pana` check, final name, publish | Published, high pub points | Next |
+| Later | Multi-step sign-up, `material_ui`/`cupertino_ui` skin packages, Mason brick, maybe a standalone validation package for non-auth forms | | |
 
 Update the Status column when a phase lands.
