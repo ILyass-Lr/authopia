@@ -1,3 +1,10 @@
+## Unreleased
+
+- `AuthConfig` rejects a sign-up identifier that sign-in does not accept
+  (for example sign-up by phone, sign-in by email), so new users can't be
+  left unable to sign in. Such configs never worked; they now fail at
+  startup with an `AuthConfigException` instead.
+
 ## 0.1.1 - 2026-12-07
 
 - Presets take `leadingSignUpFields` (before the identifier) and

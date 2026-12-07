@@ -338,7 +338,31 @@ final class AuthConfig<S>({
     if (passwords != 1) {
       yield 'Sign-up needs exactly one new-password field; found $passwords.';
     }
+    final signUpKind = signUp.fields
+        .whereType<IdentifierFieldSpec>()
+        .firstOrNull
+        ?.identifier;
+    if (signUpKind != null && !_signInAccepts(signUpKind)) {
+      yield 'Sign-up collects ${_describe(signUpKind)} as identifier, but '
+          'sign-in takes ${_describe(signIn.identifier)}: new users could not '
+          'sign in. Use the same kind, or .emailOrPhone() for sign-in.';
+    }
   }
+
+  /// Whether every identifier sign-up can produce is one sign-in accepts.
+  bool _signInAccepts(IdentifierSpec signUpKind) =>
+      switch ((signIn.identifier, signUpKind)) {
+        (EmailOrPhoneIdentifierSpec(), _) => true,
+        (EmailIdentifierSpec(), EmailIdentifierSpec()) => true,
+        (PhoneIdentifierSpec(), PhoneIdentifierSpec()) => true,
+        _ => false,
+      };
+
+  static String _describe(IdentifierSpec kind) => switch (kind) {
+    EmailIdentifierSpec() => 'an email',
+    PhoneIdentifierSpec() => 'a phone number',
+    EmailOrPhoneIdentifierSpec() => 'an email or a phone number',
+  };
 
   Iterable<String> _fieldProblems(AuthFormId form) sync* {
     final fields = fieldsFor(form);

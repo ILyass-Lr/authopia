@@ -190,6 +190,65 @@ void main() {
       );
     });
 
+    group('2b. sign-in accepts the identifier sign-up collects', () {
+      AuthConfig<Session> build(IdentifierSpec signIn, IdentifierSpec signUp) =>
+          AuthConfig(
+            signIn: SignInConfig(identifier: signIn),
+            signUp: _signUp([
+              FieldSpec.identifier(signUp, name: 'id'),
+              const PasswordFieldSpec(),
+              const ConfirmPasswordFieldSpec(),
+            ]),
+            endpoints: endpoints(),
+          );
+
+      for (final (signIn, signUp, accepted)
+          in <(IdentifierSpec, IdentifierSpec, bool)>[
+            (const .email(), const .email(), true),
+            (const .phone(), const .phone(), true),
+            (const .emailOrPhone(), const .email(), true),
+            (const .emailOrPhone(), const .phone(), true),
+            (const .emailOrPhone(), const .emailOrPhone(), true),
+            (const .email(), const .phone(), false),
+            (const .phone(), const .email(), false),
+            // A user who signs up with a phone number could not sign in.
+            (const .email(), const .emailOrPhone(), false),
+            (const .phone(), const .emailOrPhone(), false),
+          ]) {
+        final label =
+            'sign-in ${signIn.runtimeType}, sign-up ${signUp.runtimeType}';
+        test(label, () {
+          if (accepted) {
+            expect(build(signIn, signUp), isA<AuthConfig<Session>>());
+          } else {
+            expect(
+              () => build(signIn, signUp),
+              throwsProblem('new users could not sign in'),
+            );
+          }
+        });
+      }
+
+      test('names both kinds in the message', () {
+        expect(
+          () => build(const .email(), const .phone()),
+          throwsProblem(
+            'Sign-up collects a phone number as identifier, but sign-in '
+            'takes an email',
+          ),
+        );
+      });
+
+      test('copyWith cannot sneak a mismatch in', () {
+        final config = AuthConfig.emailPassword(endpoints: endpoints());
+        expect(
+          () =>
+              config.copyWith(signIn: const SignInConfig(identifier: .phone())),
+          throwsProblem('new users could not sign in'),
+        );
+      });
+    });
+
     test('2. one identifier and one new password in sign-up', () {
       expect(
         () => AuthConfig(
