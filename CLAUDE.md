@@ -158,7 +158,8 @@ In client projects, auth ate the most time and testing:
 - **Breaking includes adding a subtype to a sealed type apps switch on**
   (`FieldError`, `AuthFailure`, `AuthStep`, ...) and a method to `AuthSkin` or
   `AuthTransport`. While `0.x`: breaking → minor, otherwise → patch.
-- Changelog entries go under `## Unreleased`;
+- Changelog entries go under `## Unreleased` (CI's `check` accepts it;
+  `check --tag` at release time requires versioned headings);
   `dart run tool/release.dart bump X.Y.Z` versions everything;
   `check [--tag vX.Y.Z]` verifies; pushing the tag runs the release workflow
   (CI, tag check, install check, GitHub Release from the changelogs).

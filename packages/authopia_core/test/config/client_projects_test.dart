@@ -49,7 +49,7 @@ Json signUpBody(AuthConfig<Session> config, Map<String, String> input) {
 }
 
 void main() {
-  test('project A: names, adult birth date, terms', () {
+  test('project A: names first, adult birth date, terms', () {
     final config = AuthConfig<Session>.emailPassword(
       endpoints: AuthEndpoints(
         baseUrl: Uri.parse('https://api.project-a.test'),
@@ -85,7 +85,7 @@ void main() {
           body: (r) => {'token': r.resetToken, 'password': r.password},
         ),
       ),
-      extraSignUpFields: const [
+      leadingSignUpFields: const [
         .text(
           'firstName',
           purpose: .givenName,
@@ -96,14 +96,16 @@ void main() {
           purpose: .familyName,
           rules: [.required(), .maxLength(50)],
         ),
+      ],
+      extraSignUpFields: const [
         .date('birthDate', rules: [.required(), .notInFuture(), .minAge(18)]),
       ],
     );
 
     expect(config.fieldsFor(.signUp).map((f) => f.name), [
-      'email',
       'firstName',
       'lastName',
+      'email',
       'birthDate',
       'password',
       'confirmPassword',

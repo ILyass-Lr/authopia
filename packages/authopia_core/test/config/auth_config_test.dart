@@ -19,6 +19,44 @@ final _baseSignUpFields = <FieldSpec>[
 
 void main() {
   group('presets', () {
+    test('place sign-up fields before and after the standard ones', () {
+      const leading = [TextFieldSpec('firstName')];
+      const extra = [DateFieldSpec('birthDate')];
+      const trailing = [CheckboxFieldSpec('newsletter')];
+      final configs = [
+        AuthConfig.emailPassword(
+          endpoints: endpoints(),
+          leadingSignUpFields: leading,
+          extraSignUpFields: extra,
+          trailingSignUpFields: trailing,
+        ),
+        AuthConfig.phonePassword(
+          endpoints: endpoints(),
+          leadingSignUpFields: leading,
+          extraSignUpFields: extra,
+          trailingSignUpFields: trailing,
+        ),
+        AuthConfig.emailOrPhonePassword(
+          endpoints: endpoints(),
+          leadingSignUpFields: leading,
+          extraSignUpFields: extra,
+          trailingSignUpFields: trailing,
+        ),
+      ];
+      for (final config in configs) {
+        final [first, identifier, ...rest] = config.fieldsFor(.signUp);
+        expect(first.name, 'firstName');
+        expect(identifier, isA<IdentifierFieldSpec>());
+        expect(rest.map((f) => f.name), [
+          'birthDate',
+          'password',
+          'confirmPassword',
+          'newsletter',
+          'terms',
+        ]);
+      }
+    });
+
     test('emailPassword', () {
       final config = AuthConfig.emailPassword(endpoints: endpoints());
       expect(config.signIn.identifier, isA<EmailIdentifierSpec>());

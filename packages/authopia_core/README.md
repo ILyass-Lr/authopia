@@ -7,14 +7,13 @@ backend.
 
 ## Install
 
-Released from GitHub (not on pub.dev yet). Pin a release tag and replace
-`OWNER`:
+Released from GitHub (not on pub.dev yet). Pin a release tag:
 
 ```yaml
 dependencies:
   authopia_core:
     git:
-      url: https://github.com/<you>/authopia.git
+      url: https://github.com/ILyass-Lr/authopia.git
       path: packages/authopia_core
       ref: v0.1.0
 ```

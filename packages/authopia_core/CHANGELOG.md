@@ -1,3 +1,12 @@
+## 0.1.1 - 2026-12-07
+
+- Presets take `leadingSignUpFields` (before the identifier) and
+  `trailingSignUpFields` (after the password confirmation), so names can
+  come first. The order is: leading, identifier, `extraSignUpFields`,
+  password, confirmation, trailing, terms.
+- Fix the repository and issue tracker URLs (released with a
+  placeholder in 0.1.0).
+
 ## 0.1.0 - 2026-12-07
 
 First release. Pure Dart: validation, configuration, the flow machine and

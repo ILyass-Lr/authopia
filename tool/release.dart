@@ -1,7 +1,7 @@
 // Release tooling for the Authopia packages, which are versioned in
 // lockstep: one version, one tag (`v<version>`), every package.
 //
-//   dart run tool/release.dart check [--tag v0.1.0]
+//   dart run tool/release.dart check [--tag v0.1.0]   (--tag: about to release)
 //   dart run tool/release.dart bump 0.2.0
 //   dart run tool/release.dart notes
 //
@@ -69,11 +69,17 @@ List<String> _check({String? tag}) {
         '`path: ../<package>` while releasing from GitHub.',
       );
     }
+    // Between releases, entries collect under "## Unreleased"; a release
+    // (--tag) needs them versioned.
     final first = _heading.firstMatch(_changelog(package).readAsStringSync());
-    if (first == null || !first[1]!.startsWith('$version ')) {
+    final heading = first?[1] ?? '';
+    final released = heading.startsWith('$version ');
+    final unreleased = heading == 'Unreleased';
+    if (!(released || (unreleased && tag == null))) {
       problems.add(
-        '$package/CHANGELOG.md must start with "## $version - <date>", '
-        'found "## ${first?[1]}". Run `dart run tool/release.dart bump`.',
+        '$package/CHANGELOG.md must start with "## $version - <date>"'
+        '${tag == null ? ' or "## Unreleased"' : ''}, found "## $heading".'
+        '${unreleased ? ' Run `dart run tool/release.dart bump <version>`.' : ''}',
       );
     }
   }

@@ -43,12 +43,15 @@ final demoConfig = AuthConfig<DemoSession>.emailPassword(
     ),
     failure: demoFailures,
   ),
-  extraSignUpFields: const [
+  // Names first, then the email, then the rest before the password.
+  leadingSignUpFields: const [
     .text(
       'firstName',
       purpose: .givenName,
       rules: [.required(), .maxLength(50)],
     ),
+  ],
+  extraSignUpFields: const [
     .date('birthDate', rules: [.required(), .notInFuture(), .minAge(18)]),
     .choice('gender', options: ['female', 'male'], rules: [.required()]),
   ],

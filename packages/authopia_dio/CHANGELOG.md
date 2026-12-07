@@ -1,3 +1,8 @@
+## 0.1.1 - 2026-12-07
+
+- Fix the repository and issue tracker URLs (released with a
+  placeholder in 0.1.0).
+
 ## 0.1.0 - 2026-12-07
 
 First release.

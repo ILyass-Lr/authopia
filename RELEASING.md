@@ -74,7 +74,7 @@ pre-release.
 dependencies:
   authopia:
     git:
-      url: https://github.com/<you>/authopia.git
+      url: https://github.com/ILyass-Lr/authopia.git
       path: packages/authopia
       ref: v0.1.0
 ```
@@ -93,10 +93,9 @@ To upgrade, change `ref:` and run `flutter pub upgrade authopia`.
 
    Update the sibling check in `tool/release.dart` to require version
    constraints instead of paths.
-3. Replace `OWNER` with the real repository.
-4. Run `dart pub global run pana --no-warning .` in each package.
+3. Run `dart pub global run pana --no-warning .` in each package.
    `authopia_core` already scores 160/160. The other three can only be
    scored once `authopia_core` is on pub.dev: with path siblings, pana cannot
    resolve them.
-5. Publish in dependency order with `dart pub publish`: `authopia_core`,
+4. Publish in dependency order with `dart pub publish`: `authopia_core`,
    then `authopia`, `authopia_dio` and `authopia_testing`.

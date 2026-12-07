@@ -2,10 +2,10 @@ name: authopia_core
 description: >-
   Pure Dart core of Authopia: composable validation rules, auth flow
   configuration and the auth flow state machine. No Flutter dependency.
-version: 0.1.0
+version: 0.1.1
 publish_to: none # GitHub releases only for now; see RELEASING.md.
-repository: https://github.com/<you>/authopia
-issue_tracker: https://github.com/<you>/authopia/issues
+repository: https://github.com/ILyass-Lr/authopia
+issue_tracker: https://github.com/ILyass-Lr/authopia/issues
 
 environment:
   sdk: ^3.14.0

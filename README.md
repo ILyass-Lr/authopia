@@ -12,13 +12,13 @@ OTP purposes, resend cooldowns and request cancellation.
 
 ## Install
 
-Pin a release tag (replace `OWNER`):
+Pin a release tag:
 
 ```yaml
 dependencies:
   authopia:
     git:
-      url: https://github.com/<you>/authopia.git
+      url: https://github.com/ILyass-Lr/authopia.git
       path: packages/authopia
       ref: v0.1.0
 ```

@@ -130,12 +130,21 @@ final class AuthConfig<S>({
   /// Email and password, with the code sent by email both after sign-up and
   /// for a password reset.
   ///
-  /// Sign-up asks for the email, then [extraSignUpFields], then the
-  /// password, its confirmation and (with [requireTerms]) a `terms`
-  /// checkbox.
+  /// Sign-up fields, in order:
+  ///
+  /// 1. [leadingSignUpFields] (names, usually)
+  /// 2. the email
+  /// 3. [extraSignUpFields]
+  /// 4. the password and its confirmation
+  /// 5. [trailingSignUpFields] (a referral code, a newsletter opt-in)
+  /// 6. with [requireTerms], a `terms` checkbox.
+  ///
+  /// For any other order, replace sign-up with `copyWith(signUp: ...)`.
   factory emailPassword({
     required AuthEndpoints<S> endpoints,
+    List<FieldSpec> leadingSignUpFields = const [],
     List<FieldSpec> extraSignUpFields = const [],
+    List<FieldSpec> trailingSignUpFields = const [],
     List<Rule> passwordRules = Rule.strongPassword,
     SignUpVerification verification = const SignUpVerification.otp(
       channel: OtpChannel.email,
@@ -148,7 +157,11 @@ final class AuthConfig<S>({
     signIn: const SignInConfig(identifier: IdentifierSpec.email()),
     signUp: _signUp(
       const IdentifierSpec.email(),
-      extraSignUpFields,
+      (
+        leading: leadingSignUpFields,
+        extra: extraSignUpFields,
+        trailing: trailingSignUpFields,
+      ),
       passwordRules,
       requireTerms,
       verification,
@@ -166,7 +179,9 @@ final class AuthConfig<S>({
     required AuthEndpoints<S> endpoints,
     String? defaultRegion,
     PhoneParser phoneParser = const DefaultPhoneParser(),
+    List<FieldSpec> leadingSignUpFields = const [],
     List<FieldSpec> extraSignUpFields = const [],
+    List<FieldSpec> trailingSignUpFields = const [],
     List<Rule> passwordRules = Rule.strongPassword,
     SignUpVerification verification = const SignUpVerification.otp(
       channel: OtpChannel.sms,
@@ -184,7 +199,11 @@ final class AuthConfig<S>({
       signIn: SignInConfig(identifier: identifier),
       signUp: _signUp(
         identifier,
-        extraSignUpFields,
+        (
+          leading: leadingSignUpFields,
+          extra: extraSignUpFields,
+          trailing: trailingSignUpFields,
+        ),
         passwordRules,
         requireTerms,
         verification,
@@ -202,7 +221,9 @@ final class AuthConfig<S>({
     required AuthEndpoints<S> endpoints,
     String? defaultRegion,
     PhoneParser phoneParser = const DefaultPhoneParser(),
+    List<FieldSpec> leadingSignUpFields = const [],
     List<FieldSpec> extraSignUpFields = const [],
+    List<FieldSpec> trailingSignUpFields = const [],
     List<Rule> passwordRules = Rule.strongPassword,
     SignUpVerification verification = const SignUpVerification.otp(),
     ForgotPassword forgotPassword = const ForgotPassword.otp(),
@@ -216,7 +237,11 @@ final class AuthConfig<S>({
       signIn: SignInConfig(identifier: identifier),
       signUp: _signUp(
         identifier,
-        extraSignUpFields,
+        (
+          leading: leadingSignUpFields,
+          extra: extraSignUpFields,
+          trailing: trailingSignUpFields,
+        ),
         passwordRules,
         requireTerms,
         verification,
@@ -264,7 +289,8 @@ final class AuthConfig<S>({
 
   static SignUpConfig _signUp(
     IdentifierSpec identifier,
-    List<FieldSpec> extraFields,
+    ({List<FieldSpec> leading, List<FieldSpec> extra, List<FieldSpec> trailing})
+    fields,
     List<Rule> passwordRules,
     bool requireTerms,
     SignUpVerification verification,
@@ -272,10 +298,12 @@ final class AuthConfig<S>({
     steps: [
       SignUpStepSpec(
         fields: [
+          ...fields.leading,
           IdentifierFieldSpec(identifier),
-          ...extraFields,
+          ...fields.extra,
           PasswordFieldSpec(rules: passwordRules),
           const ConfirmPasswordFieldSpec(),
+          ...fields.trailing,
           if (requireTerms)
             const CheckboxFieldSpec('terms', rules: [MustBeTrueRule()]),
         ],
