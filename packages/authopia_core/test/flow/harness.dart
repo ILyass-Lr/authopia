@@ -14,6 +14,9 @@ final class FakeTransport implements AuthTransport {
   /// Every request sent, in order.
   final List<TransportRequest> requests = [];
 
+  /// The cancel signal of each request, in order.
+  final List<CancelSignal?> signals = [];
+
   final Map<AuthCall, List<FutureOr<TransportResponse> Function()>> _replies =
       {};
 
@@ -45,8 +48,12 @@ final class FakeTransport implements AuthTransport {
       _replies.putIfAbsent(call, () => []);
 
   @override
-  Future<TransportResponse> send(TransportRequest request) async {
+  Future<TransportResponse> send(
+    TransportRequest request, {
+    CancelSignal? cancel,
+  }) async {
     requests.add(request);
+    signals.add(cancel);
     final queue = _replies[request.call];
     if (queue == null || queue.isEmpty) {
       throw StateError('Unexpected call: ${request.call.name}');

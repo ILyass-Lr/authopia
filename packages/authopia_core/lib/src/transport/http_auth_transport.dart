@@ -30,7 +30,10 @@ final class HttpAuthTransport({
   final http.Client _client = client ?? http.Client();
 
   @override
-  Future<TransportResponse> send(TransportRequest request) async {
+  Future<TransportResponse> send(
+    TransportRequest request, {
+    CancelSignal? cancel,
+  }) async {
     final extraHeaders = await headers?.call() ?? const <String, String>{};
     final hasBody = switch (request.method) {
       HttpMethod.post || HttpMethod.put || HttpMethod.patch => true,
@@ -45,12 +48,17 @@ final class HttpAuthTransport({
                 if (value != null) key: '$value',
             },
           );
-    final httpRequest = http.Request(request.method.name.toUpperCase(), url)
-      ..headers.addAll({
-        'accept': 'application/json',
-        if (hasBody) 'content-type': 'application/json; charset=utf-8',
-        ...extraHeaders,
-      });
+    final httpRequest =
+        http.AbortableRequest(
+            request.method.name.toUpperCase(),
+            url,
+            abortTrigger: cancel?.whenCancelled,
+          )
+          ..headers.addAll({
+            'accept': 'application/json',
+            if (hasBody) 'content-type': 'application/json; charset=utf-8',
+            ...extraHeaders,
+          });
     if (hasBody) httpRequest.body = jsonEncode(request.body);
 
     try {
@@ -66,6 +74,7 @@ final class HttpAuthTransport({
         },
       );
     } on http.ClientException catch (error) {
+      // Includes RequestAbortedException, when [cancel] fires.
       throw TransportException(error);
     } on TimeoutException catch (error) {
       throw TransportException(error);

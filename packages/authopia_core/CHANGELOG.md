@@ -8,6 +8,9 @@
 - Transport: `AuthTransport` interface, `HttpAuthTransport` on
   `package:http`, `AuthCall`, `FailureMapper` and `defaultFailure`.
 - New errors: `InvalidOtpCode`, `ServerMessage`.
+- Cancellation: `AuthTransport.send` takes a `CancelSignal`; the machine
+  cancels the call in flight on back, go-to-sign-in, restart and dispose.
+  `HttpAuthTransport` aborts through `package:http`'s `abortTrigger`.
 
 - Config: `AuthConfig<S>` with independent axes (`IdentifierSpec`,
   `SignUpVerification`, `SecondFactor`, `ForgotPassword`), validated at

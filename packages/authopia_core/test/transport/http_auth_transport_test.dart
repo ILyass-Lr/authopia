@@ -104,6 +104,36 @@ void main() {
     expect(response.headers['retry-after'], '30');
   });
 
+  group('cancellation', () {
+    test('the cancel signal is the abort trigger', () async {
+      final client = _CapturingClient();
+      final transport = HttpAuthTransport(client: client);
+      final cancel = CancelSignal();
+      await transport.send(_request(.post), cancel: cancel);
+
+      final sent = client.requests.single;
+      expect(sent, isA<http.Abortable>());
+      final trigger = (sent as http.Abortable).abortTrigger!;
+      var fired = false;
+      unawaited(trigger.then((_) => fired = true));
+      cancel.cancel();
+      await Future<void>.delayed(Duration.zero);
+      expect(fired, isTrue);
+    });
+
+    test('an aborted request is a TransportException', () async {
+      final transport = HttpAuthTransport(
+        client: MockClient(
+          (request) => throw http.RequestAbortedException(request.url),
+        ),
+      );
+      expect(
+        transport.send(_request(.post), cancel: CancelSignal()..cancel()),
+        throwsA(isA<TransportException>()),
+      );
+    });
+  });
+
   group('no response is a TransportException', () {
     test('connection error', () async {
       final transport = HttpAuthTransport(
@@ -127,4 +157,15 @@ void main() {
       );
     });
   });
+}
+
+/// Records the requests as sent, abort trigger included.
+final class _CapturingClient extends http.BaseClient {
+  final List<http.BaseRequest> requests = [];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests.add(request);
+    return http.StreamedResponse(Stream.value(utf8.encode('{}')), 200);
+  }
 }

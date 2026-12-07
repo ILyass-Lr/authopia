@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:authopia_core/authopia_core.dart';
@@ -5,7 +6,10 @@ import 'package:authopia_dio/authopia_dio.dart';
 import 'package:dio/dio.dart';
 import 'package:test/test.dart';
 
-typedef _Handler = Future<ResponseBody> Function(RequestOptions options);
+typedef _Handler = Future<ResponseBody> Function(
+  RequestOptions options,
+  Future<void>? cancelFuture,
+);
 
 /// Answers requests in place of the network, and records what was sent.
 final class _FakeAdapter(final _Handler handler) implements HttpClientAdapter {
@@ -18,7 +22,7 @@ final class _FakeAdapter(final _Handler handler) implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) {
     sent.add(options);
-    return handler(options);
+    return handler(options, cancelFuture);
   }
 
   @override
@@ -52,7 +56,7 @@ TransportRequest _request(HttpMethod method, {Json body = const {}}) =>
 void main() {
   test('POST sends JSON to the full URL', () async {
     final (transport, adapter) = _transport(
-      (_) async => _json('{"token": "t1"}', 200),
+      (_, _) async => _json('{"token": "t1"}', 200),
     );
     final response = await transport.send(
       _request(.post, body: {'email': 'a@b.co'}),
@@ -69,7 +73,7 @@ void main() {
 
   test("the app's baseUrl does not change the URL", () async {
     final (transport, adapter) = _transport(
-      (_) async => _json('{}', 200),
+      (_, _) async => _json('{}', 200),
       dio: Dio(BaseOptions(baseUrl: 'https://other.test/api')),
     );
     await transport.send(_request(.post));
@@ -77,7 +81,7 @@ void main() {
   });
 
   test('GET sends the body as query parameters', () async {
-    final (transport, adapter) = _transport((_) async => _json('', 204));
+    final (transport, adapter) = _transport((_, _) async => _json('', 204));
     await transport.send(_request(.get, body: {'email': 'a@b.co', 'n': 2}));
     expect(adapter.sent.single.uri.queryParameters, {
       'email': 'a@b.co',
@@ -88,7 +92,7 @@ void main() {
 
   test('error statuses are responses, not exceptions', () async {
     final (transport, _) = _transport(
-      (_) async => _json('{"error": "EMAIL_EXISTS"}', 400, {
+      (_, _) async => _json('{"error": "EMAIL_EXISTS"}', 400, {
         'Retry-After': ['30'],
       }),
     );
@@ -100,7 +104,7 @@ void main() {
 
   test('a non-JSON body is null, even with a JSON content type', () async {
     final (transport, _) = _transport(
-      (_) async => _json('<html>Bad Gateway</html>', 502),
+      (_, _) async => _json('<html>Bad Gateway</html>', 502),
     );
     final response = await transport.send(_request(.post));
     expect(response.statusCode, 502);
@@ -118,7 +122,7 @@ void main() {
         ),
       );
     final (transport, adapter) = _transport(
-      (_) async => _json('{}', 200),
+      (_, _) async => _json('{}', 200),
       dio: dio,
     );
     await transport.send(_request(.post));
@@ -139,7 +143,7 @@ void main() {
         ),
       );
     final (transport, _) = _transport(
-      (_) async => _json('{"error": "expired"}', 401),
+      (_, _) async => _json('{"error": "expired"}', 401),
       dio: dio,
     );
     final response = await transport.send(_request(.post));
@@ -169,7 +173,7 @@ void main() {
           ),
         ]) {
       test(name, () {
-        final (transport, _) = _transport((options) => throw error(options));
+        final (transport, _) = _transport((options, _) => throw error(options));
         expect(
           transport.send(_request(.post)),
           throwsA(isA<TransportException>()),
@@ -178,9 +182,38 @@ void main() {
     }
   });
 
+  group('cancellation', () {
+    test('the cancel signal cancels the Dio request', () async {
+      final reached = Completer<void>();
+      final (transport, adapter) = _transport((options, cancelFuture) async {
+        reached.complete();
+        // What Dio's real adapters do: abort when the token is cancelled.
+        await cancelFuture;
+        throw DioException.requestCancelled(
+          requestOptions: options,
+          reason: 'cancelled',
+        );
+      });
+      final cancel = CancelSignal();
+      final sent = transport.send(_request(.post), cancel: cancel);
+      await reached.future;
+      expect(adapter.sent.single.cancelToken!.isCancelled, isFalse);
+
+      cancel.cancel();
+      await expectLater(sent, throwsA(isA<TransportException>()));
+      expect(adapter.sent.single.cancelToken!.isCancelled, isTrue);
+    });
+
+    test('a call that completes leaves its token alone', () async {
+      final (transport, adapter) = _transport((_, _) async => _json('{}', 200));
+      await transport.send(_request(.post), cancel: CancelSignal());
+      expect(adapter.sent.single.cancelToken!.isCancelled, isFalse);
+    });
+  });
+
   test('drives the auth flow end to end', () async {
     final (transport, adapter) = _transport(
-      (options) async => options.uri.path.endsWith('/login')
+      (options, _) async => options.uri.path.endsWith('/login')
           ? _json('{"token": "t1"}', 200)
           : _json('', 404),
     );

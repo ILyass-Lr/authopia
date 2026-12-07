@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:authopia_core/authopia_core.dart';
@@ -14,6 +15,9 @@ import 'package:dio/dio.dart';
 /// go through the failure mapper instead of being thrown. Only "no
 /// response" (connection errors, timeouts, cancellation) becomes a
 /// [TransportException].
+///
+/// When the flow abandons a call (the user goes back), the request is
+/// cancelled through a [CancelToken].
 final class DioAuthTransport(
   /// The client to send requests with.
   final Dio dio,
@@ -22,7 +26,10 @@ final class DioAuthTransport(
   this;
 
   @override
-  Future<TransportResponse> send(TransportRequest request) async {
+  Future<TransportResponse> send(
+    TransportRequest request, {
+    CancelSignal? cancel,
+  }) async {
     final hasBody = switch (request.method) {
       HttpMethod.post || HttpMethod.put || HttpMethod.patch => true,
       HttpMethod.get || HttpMethod.delete => false,
@@ -36,6 +43,14 @@ final class DioAuthTransport(
                 if (value != null) key: '$value',
             },
           );
+    final cancelToken = CancelToken();
+    if (cancel != null) {
+      unawaited(
+        cancel.whenCancelled.then(
+          (_) => cancelToken.cancel('Abandoned by the auth flow'),
+        ),
+      );
+    }
     try {
       // `<String>` matters: Dio picks the response type from the type
       // argument and overrides `responseType` with it, and anything but
@@ -43,6 +58,7 @@ final class DioAuthTransport(
       final response = await dio.requestUri<String>(
         url,
         data: hasBody ? request.body : null,
+        cancelToken: cancelToken,
         options: Options(
           method: request.method.name.toUpperCase(),
           headers: {'accept': 'application/json'},

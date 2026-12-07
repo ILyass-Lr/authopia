@@ -63,8 +63,12 @@ final class AuthMachine<S>({
   AuthState<S> _state = AuthState(initial);
 
   // Bumped whenever a call starts or is abandoned; a response whose epoch is
-  // no longer current is dropped.
+  // no longer current is dropped. This also covers transports that ignore
+  // cancellation.
   int _epoch = 0;
+
+  // The signal of the call in flight, cancelled when the flow abandons it.
+  CancelSignal? _inFlight;
 
   /// The current state.
   AuthState<S> get state => _state;
@@ -115,10 +119,10 @@ final class AuthMachine<S>({
   /// (for example after the app signs the user out).
   void restart() => _cancelAndGo(const SignInStep());
 
-  /// Stops the machine. Later events are ignored and late responses
-  /// dropped.
+  /// Stops the machine: cancels a call in flight, and later events are
+  /// ignored.
   Future<void> dispose() {
-    _epoch++;
+    _abandonCall();
     return _states.close();
   }
 
@@ -398,8 +402,14 @@ final class AuthMachine<S>({
   }
 
   void _cancelAndGo(AuthStep<S> step) {
-    _epoch++;
+    _abandonCall();
     _emit(AuthState(step));
+  }
+
+  void _abandonCall() {
+    _epoch++;
+    _inFlight?.cancel();
+    _inFlight = null;
   }
 
   // Helpers.
@@ -512,9 +522,10 @@ final class AuthMachine<S>({
       endpoint.body(request),
     );
     final epoch = ++_epoch;
+    final cancel = _inFlight = CancelSignal();
     _emit(AuthState(_state.step, busy: true));
     try {
-      final response = await transport.send(transportRequest);
+      final response = await transport.send(transportRequest, cancel: cancel);
       if (epoch != _epoch) return const _Stale();
       if (response.isSuccess) return _Succeeded(response.body);
       return _Failed(
@@ -528,6 +539,8 @@ final class AuthMachine<S>({
       // being busy, then let it surface.
       if (epoch == _epoch) _emit(AuthState(_state.step));
       rethrow;
+    } finally {
+      if (identical(_inFlight, cancel)) _inFlight = null;
     }
   }
 

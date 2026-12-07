@@ -56,9 +56,48 @@ void main() {
 
       await machine.dispatch(const .back());
       expect(machine.state, const AuthState<Session>(SignInStep()));
+      expect(transport.signals.single!.isCancelled, isTrue);
 
       pending.complete(const TransportResponse(200, null));
       expect((await submitted).step, const SignInStep());
+      expect(machine.state, const AuthState<Session>(SignInStep()));
+    });
+  });
+
+  group('cancellation', () {
+    test('a call that completes is never cancelled', () async {
+      final (machine, transport, _) = start();
+      transport.reply(AuthCall.signIn, 200, {'token': 't1'});
+      await machine.dispatch(.submit(signInInput()));
+      machine.restart();
+      expect(transport.signals.single!.isCancelled, isFalse);
+    });
+
+    test('restart and dispose cancel the call in flight', () async {
+      for (final stop in <Future<void> Function(AuthMachine<Session>)>[
+        (m) async => m.restart(),
+        (m) => m.dispose(),
+      ]) {
+        final (machine, transport, _) = start();
+        final pending = transport.hold(AuthCall.signIn);
+        final submitted = machine.dispatch(.submit(signInInput()));
+        await stop(machine);
+        expect(transport.signals.single!.isCancelled, isTrue);
+        pending.completeError(TransportException('aborted'));
+        expect((await submitted).step, const SignInStep());
+      }
+    });
+
+    test('an aborted call is not reported as a network failure', () async {
+      final (machine, transport, _) = start(
+        initial: const ForgotPasswordStep(),
+      );
+      final pending = transport.hold(AuthCall.requestReset);
+      final submitted = machine.dispatch(const .submit({'email': email}));
+      await machine.dispatch(const .back());
+      // What a real transport does when the signal fires.
+      pending.completeError(TransportException('aborted'));
+      await submitted;
       expect(machine.state, const AuthState<Session>(SignInStep()));
     });
   });
