@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 
+import '../config/auth_config.dart';
 import '../config/identifier.dart';
 import '../validation/form_snapshot.dart';
 import '../values/otp_code.dart';
@@ -134,6 +135,12 @@ final class const AuthCredentials(
   /// The other fields of the form they submitted (canonical values),
   /// without password fields.
   final FormSnapshot form = FormSnapshot.empty,
+
+  /// The form they submitted, even when a code step came in between:
+  /// [AuthFormId.signUp] for a new account (to welcome them),
+  /// [AuthFormId.newPassword] after a reset that signs in, and
+  /// [AuthFormId.signIn] otherwise.
+  final AuthFormId origin = AuthFormId.signIn,
 }) {
   /// Creates credentials.
   this;

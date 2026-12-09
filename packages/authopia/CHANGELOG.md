@@ -29,6 +29,9 @@ Added:
   underneath does not show the code step's failure.
 - `initialValues` on `AuthController`, `AuthScope` and `AuthFlow`: values
   fields start with, per form and field.
+- `AuthScreen.field(name)`, `AuthScreen.link(kind)` and `AuthScreen.busy`,
+  for layouts that place parts apart (remember-me next to the
+  forgot-password link) or disable the whole screen during a call.
 
 ## 0.1.2 - 2026-12-07
 

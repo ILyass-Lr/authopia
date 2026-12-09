@@ -136,6 +136,8 @@ void main() {
         AuthCall.signIn,
       ]);
       expect(transport.bodyOf(AuthCall.signIn)['password'], 'secret');
+      final credentials = (state.step as Authenticated<Session>).credentials!;
+      expect(credentials.origin, AuthFormId.signIn);
     });
 
     test('signs in with the password chosen at sign-up', () async {
@@ -223,6 +225,7 @@ void main() {
       final state = await machine.dispatch(const .submitCode('123456'));
       final credentials = (state.step as Authenticated<Session>).credentials!;
       expect(credentials.identifier, emailIdentifier);
+      expect(credentials.origin, AuthFormId.signUp);
       expect(credentials.form['email'], email);
       expect(credentials.form['terms'], 'true');
       expect(credentials.form['password'], isNull);
