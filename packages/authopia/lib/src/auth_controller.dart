@@ -37,7 +37,8 @@ class AuthController<S> extends ChangeNotifier
     this.clock = DateTime.now,
     AuthStep<S> initial = const SignInStep(),
     this.autoSubmitCode = true,
-  }) {
+    Map<FieldKey, String> initialValues = const {},
+  }) : initialValues = Map.unmodifiable(initialValues) {
     _machine = AuthMachine<S>(
       config: config,
       transport: transport,
@@ -56,6 +57,12 @@ class AuthController<S> extends ChangeNotifier
 
   /// Whether a complete code submits itself.
   final bool autoSubmitCode;
+
+  /// Values fields start with, by form and field (`'true'` for a ticked
+  /// checkbox, ISO for a date), for example a remembered email read from
+  /// storage before creating the controller. A sign-in `prefill` wins over
+  /// the identifier's initial value.
+  final Map<FieldKey, String> initialValues;
 
   late final AuthMachine<S> _machine;
   late final StreamSubscription<AuthState<S>> _subscription;

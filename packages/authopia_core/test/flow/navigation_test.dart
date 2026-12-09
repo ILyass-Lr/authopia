@@ -36,6 +36,32 @@ void main() {
       });
     }
 
+    test(
+      'from a code reached by an unverified sign-in returns to sign-in',
+      () async {
+        final base = emailConfig();
+        final (machine, transport, _) = start(
+          config: base.copyWith(
+            endpoints: copyEndpoints(
+              base.endpoints,
+              failure: (call, response) => response.statusCode == 403
+                  ? const AccountNotVerified()
+                  : null,
+            ),
+          ),
+        );
+        transport
+          ..reply(AuthCall.signIn, 403)
+          ..reply(AuthCall.resendSignUpOtp);
+        await machine.dispatch(.submit(signInInput()));
+        expect(machine.state.step, isA<OtpStep>());
+        expect(
+          (await machine.dispatch(const .back())).step,
+          const SignInStep(),
+        );
+      },
+    );
+
     test('does nothing on sign-in or once signed in', () async {
       for (final step in <AuthStep<Session>>[
         const SignInStep(),

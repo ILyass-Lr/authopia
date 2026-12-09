@@ -19,6 +19,16 @@ class AuthFormController extends ChangeNotifier {
   AuthFormController(this._auth, this.form) {
     _fields = _auth.fieldsFor(form);
     _syncInputs();
+    for (final field in _fields) {
+      if (_auth.initialValues[(form: form, field: field.name)]
+          case final value?) {
+        if (_controllers[field.name] case final controller?) {
+          controller.text = value;
+        } else {
+          _values[field.name] = value;
+        }
+      }
+    }
     _auth.addListener(_onFlow);
     _prefill(_auth.value.step);
   }

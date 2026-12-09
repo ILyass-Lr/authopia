@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'auth_controller.dart';
 import 'auth_scope.dart';
 import 'auth_skin.dart';
+import 'back_confirmation.dart';
 import 'form_controller.dart';
 import 'view_states.dart';
 
@@ -107,6 +108,13 @@ abstract class AuthFormWidget extends StatelessWidget {
   ) {
     final flow = auth.value;
     final config = auth.config;
+    final current = switch ((form, flow.step)) {
+      (AuthFormId.signIn, SignInStep()) ||
+      (AuthFormId.signUp, SignUpStep()) ||
+      (AuthFormId.forgotPassword, ForgotPasswordStep()) ||
+      (AuthFormId.newPassword, NewPasswordStep()) => true,
+      _ => false,
+    };
     void dispatch(AuthEvent event) => auth.dispatch(event).ignore();
 
     final view = AuthFormView(
@@ -123,16 +131,26 @@ abstract class AuthFormWidget extends StatelessWidget {
           LinkViewState(
             link,
             enabled: true,
-            onPressed: () => dispatch(switch (link) {
-              AuthLink.createAccount => const .goToSignUp(),
-              AuthLink.forgotPassword => const .goToForgotPassword(),
-              AuthLink.signIn => const .goToSignIn(),
-              AuthLink.back => const .back(),
-            }),
+            onPressed: () => switch (link) {
+              AuthLink.createAccount => dispatch(const .goToSignUp()),
+              AuthLink.forgotPassword => dispatch(const .goToForgotPassword()),
+              // Leaving the current form: ask first when the app wants to.
+              AuthLink.signIn => AuthBackConfirmation.goBack(
+                context,
+                auth,
+                const .goToSignIn(),
+              ).ignore(),
+              AuthLink.back => AuthBackConfirmation.goBack(
+                context,
+                auth,
+                const .back(),
+              ).ignore(),
+            },
           ),
       ],
-      failure: flow.failure,
-      notice: flow.notice,
+      // Under a code overlay, the failure is the code step's, not ours.
+      failure: current ? flow.failure : null,
+      notice: current ? flow.notice : null,
     );
     if (builder case final builder?) return builder(context, view);
     final skin = this.skin!;
@@ -275,7 +293,11 @@ class OtpForm extends StatelessWidget {
       links: [
         LinkViewState(
           AuthLink.back,
-          onPressed: () => auth.dispatch(const .back()).ignore(),
+          onPressed: () => AuthBackConfirmation.goBack(
+            context,
+            auth,
+            const .back(),
+          ).ignore(),
         ),
       ],
       failure: flow.failure,

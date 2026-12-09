@@ -1,7 +1,5 @@
 ## Unreleased
 
-- `AuthFlow(onSignedIn:)`: the session plus `Authenticated.credentials`
-  (identifier and form values, never the password).
 **Breaking:** no more Riverpod. A public package must not dictate the app's
 state-management version; an app on Riverpod 2 could not install 0.1.x.
 
@@ -17,6 +15,20 @@ state-management version; an app on Riverpod 2 could not install 0.1.x.
 - `AuthScope.of(context)` returns the controller; `AuthScope.stateOf(context)`
   rebuilds on every change.
 - No generated code and no build_runner.
+
+Added:
+
+- `AuthFlow(onSignedIn:)`: the session plus `Authenticated.credentials`
+  (identifier and form values, never the password).
+- `AuthFlow(onFailure:, onNotice:)`: called once per failure or notice, for
+  snackbars and dialogs.
+- `AuthFlow(confirmBack:)` and the `AuthBackConfirmation` widget: asked
+  before the back link, the sign-in link and the system back leave a step.
+- `AuthFlow(codePresentation: .overlay)`: the code step sits over the form
+  that sent the code (a sheet), which keeps what the user typed. The form
+  underneath does not show the code step's failure.
+- `initialValues` on `AuthController`, `AuthScope` and `AuthFlow`: values
+  fields start with, per form and field.
 
 ## 0.1.2 - 2026-12-07
 
