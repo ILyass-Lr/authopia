@@ -4,7 +4,28 @@ import 'package:flutter/widgets.dart';
 import 'auth_controller.dart';
 import 'auth_scope.dart';
 import 'auth_skin.dart';
+import 'back_confirmation.dart';
 import 'forms.dart';
+
+/// How `AuthFlow` shows a code step.
+enum CodePresentation {
+  /// In place of the form that sent the code, like any other step.
+  page,
+
+  /// Over the form that sent the code, which stays visible underneath (a
+  /// bottom sheet, for example). The skin's `layout` draws the sheet for
+  /// [OtpStep]s.
+  overlay,
+}
+
+/// Shows an [AuthFailure] as a side effect (a snackbar, for example).
+typedef FailureCallback = void Function(
+  BuildContext context,
+  AuthFailure failure,
+);
+
+/// Shows an [AuthNotice] as a side effect (a dialog, for example).
+typedef NoticeCallback = void Function(BuildContext context, AuthNotice notice);
 
 /// The drop-in auth UI: every step of [config], drawn by [skin].
 ///
@@ -31,9 +52,15 @@ class AuthFlow<S> extends StatelessWidget {
     required this.skin,
     this.onAuthenticated,
     this.onSignedIn,
+    this.onFailure,
+    this.onNotice,
+    this.confirmBack,
+    this.codePresentation = CodePresentation.page,
+    this.overlayBarrierColor = const Color(0x66000000),
     this.transport,
     this.clock,
     this.initial,
+    this.initialValues = const {},
     this.autoSubmitCode = true,
   }) : controller = null;
 
@@ -45,10 +72,16 @@ class AuthFlow<S> extends StatelessWidget {
     required this.skin,
     this.onAuthenticated,
     this.onSignedIn,
+    this.onFailure,
+    this.onNotice,
+    this.confirmBack,
+    this.codePresentation = CodePresentation.page,
+    this.overlayBarrierColor = const Color(0x66000000),
   }) : config = null,
        transport = null,
        clock = null,
        initial = null,
+       initialValues = const {},
        autoSubmitCode = true;
 
   /// The flows to run, unless a [controller] is given.
@@ -68,6 +101,24 @@ class AuthFlow<S> extends StatelessWidget {
   /// password), for remember-me and similar.
   final ValueChanged<Authenticated<S>>? onSignedIn;
 
+  /// Called once per failure, to show it as a side effect (a snackbar).
+  /// The skin's inline `failure` part is still built; return an empty
+  /// widget there if this callback is enough.
+  final FailureCallback? onFailure;
+
+  /// Called once per notice, to show it as a side effect (a dialog).
+  final NoticeCallback? onNotice;
+
+  /// Asked before going back (back link, "already have an account" link,
+  /// system back), for "discard what you typed?" dialogs.
+  final ConfirmBack? confirmBack;
+
+  /// Whether code steps replace the form that sent them or sit over it.
+  final CodePresentation codePresentation;
+
+  /// The color between the form and a code step shown as an overlay.
+  final Color overlayBarrierColor;
+
   /// Sends the calls; an `HttpAuthTransport` when `null`.
   final AuthTransport? transport;
 
@@ -77,16 +128,18 @@ class AuthFlow<S> extends StatelessWidget {
   /// The step to start on (sign-in by default).
   final AuthStep<S>? initial;
 
+  /// Values fields start with. See [AuthController.initialValues].
+  final Map<FieldKey, String> initialValues;
+
   /// Whether a complete code submits itself.
   final bool autoSubmitCode;
 
   @override
   Widget build(BuildContext context) {
-    final body = _AuthFlowBody<S>(
-      skin: skin,
-      onAuthenticated: onAuthenticated,
-      onSignedIn: onSignedIn,
-    );
+    Widget body = _AuthFlowBody<S>(flow: this);
+    if (confirmBack case final confirm?) {
+      body = AuthBackConfirmation(confirm: confirm, child: body);
+    }
     return switch (controller) {
       final controller? => AuthScope<S>.controller(
         controller: controller,
@@ -97,6 +150,7 @@ class AuthFlow<S> extends StatelessWidget {
         transport: transport,
         clock: clock,
         initial: initial,
+        initialValues: initialValues,
         autoSubmitCode: autoSubmitCode,
         child: body,
       ),
@@ -105,15 +159,9 @@ class AuthFlow<S> extends StatelessWidget {
 }
 
 class _AuthFlowBody<S> extends StatefulWidget {
-  const _AuthFlowBody({
-    required this.skin,
-    required this.onAuthenticated,
-    required this.onSignedIn,
-  });
+  const _AuthFlowBody({required this.flow});
 
-  final AuthSkin skin;
-  final ValueChanged<S>? onAuthenticated;
-  final ValueChanged<Authenticated<S>>? onSignedIn;
+  final AuthFlow<S> flow;
 
   @override
   State<_AuthFlowBody<S>> createState() => _AuthFlowBodyState<S>();
@@ -121,7 +169,10 @@ class _AuthFlowBody<S> extends StatefulWidget {
 
 class _AuthFlowBodyState<S> extends State<_AuthFlowBody<S>> {
   AuthController<Object?>? _auth;
-  bool _wasAuthenticated = false;
+  AuthState<Object?>? _last;
+
+  // The last step that was not a code step: what a code overlay sits on.
+  AuthStep<Object?>? _page;
 
   @override
   void didChangeDependencies() {
@@ -130,22 +181,36 @@ class _AuthFlowBodyState<S> extends State<_AuthFlowBody<S>> {
     if (identical(auth, _auth)) return;
     _auth?.removeListener(_onChange);
     _auth = auth..addListener(_onChange);
-    _wasAuthenticated = auth.value.step is Authenticated;
+    _last = auth.value;
   }
 
   void _onChange() {
-    final step = _auth!.value.step;
-    if (step case final Authenticated<Object?> signedIn
-        when !_wasAuthenticated) {
-      widget.onAuthenticated?.call(signedIn.session as S);
-      widget.onSignedIn?.call(
+    final flow = widget.flow;
+    final previous = _last;
+    final next = _auth!.value;
+    _last = next;
+    if (!mounted) return;
+
+    if (next.step case final Authenticated<Object?> signedIn
+        when previous?.step is! Authenticated) {
+      flow.onAuthenticated?.call(signedIn.session as S);
+      flow.onSignedIn?.call(
         Authenticated<S>(
           signedIn.session as S,
           credentials: signedIn.credentials,
         ),
       );
     }
-    _wasAuthenticated = step is Authenticated;
+    // Once per failure or notice, not again when the state changes around
+    // it (busy, field errors).
+    if (next.failure case final failure?
+        when !identical(failure, previous?.failure)) {
+      flow.onFailure?.call(context, failure);
+    }
+    if (next.notice case final notice?
+        when !identical(notice, previous?.notice)) {
+      flow.onNotice?.call(context, notice);
+    }
   }
 
   @override
@@ -154,31 +219,79 @@ class _AuthFlowBodyState<S> extends State<_AuthFlowBody<S>> {
     super.dispose();
   }
 
+  Widget _screen(AuthStep<Object?> step) {
+    final skin = widget.flow.skin;
+    return KeyedSubtree(
+      key: ValueKey(step.runtimeType),
+      child: switch (step) {
+        SignInStep() => SignInForm(skin: skin),
+        SignUpStep() => SignUpForm(skin: skin),
+        ForgotPasswordStep() => ForgotPasswordForm(skin: skin),
+        OtpStep() => OtpForm(skin: skin),
+        NewPasswordStep() => NewPasswordForm(skin: skin),
+        // The app leaves the flow in onAuthenticated.
+        Authenticated() => const SizedBox.shrink(),
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final step = AuthScope.stateOf(context).step;
-    final skin = widget.skin;
+    if (step is! OtpStep) _page = step;
     final hasBack = switch (step) {
       SignInStep() || Authenticated() => false,
       _ => true,
     };
+    final page = _page;
+    final overlay =
+        widget.flow.codePresentation == CodePresentation.overlay &&
+        step is OtpStep &&
+        page != null;
+
     return PopScope<Object?>(
       canPop: !hasBack,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) AuthScope.of(context).dispatch(const .back()).ignore();
+        if (didPop) return;
+        AuthBackConfirmation.goBack(
+          context,
+          AuthScope.of(context),
+          const .back(),
+        ).ignore();
       },
-      child: KeyedSubtree(
-        key: ValueKey(step.runtimeType),
-        child: switch (step) {
-          SignInStep() => SignInForm(skin: skin),
-          SignUpStep() => SignUpForm(skin: skin),
-          ForgotPasswordStep() => ForgotPasswordForm(skin: skin),
-          OtpStep() => OtpForm(skin: skin),
-          NewPasswordStep() => NewPasswordForm(skin: skin),
-          // The app leaves the flow in onAuthenticated.
-          Authenticated() => const SizedBox.shrink(),
-        },
-      ),
+      child: overlay
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                ExcludeFocus(child: _screen(page)),
+                ModalBarrier(
+                  color: widget.flow.overlayBarrierColor,
+                  dismissible: false,
+                ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: _SlideUp(child: _screen(step)),
+                ),
+              ],
+            )
+          : _screen(step),
     );
   }
+}
+
+/// Slides its child up from the bottom edge when it first appears.
+class _SlideUp extends StatelessWidget {
+  const _SlideUp({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<Offset>(
+    tween: Tween(begin: const Offset(0, 1), end: Offset.zero),
+    duration: const Duration(milliseconds: 250),
+    curve: Curves.easeOutCubic,
+    builder: (context, offset, child) =>
+        FractionalTranslation(translation: offset, child: child),
+    child: child,
+  );
 }

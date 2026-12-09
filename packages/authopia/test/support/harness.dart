@@ -85,6 +85,11 @@ pumpFlow(
   AuthConfig<Session>? config,
   Map<FieldKey, List<Rule>> overrides = const {},
   TestSkin? skin,
+  FailureCallback? onFailure,
+  NoticeCallback? onNotice,
+  ConfirmBack? confirmBack,
+  CodePresentation codePresentation = CodePresentation.page,
+  Map<FieldKey, String> initialValues = const {},
 }) async {
   final transport = RecordingTransport();
   final clock = TestClock();
@@ -100,6 +105,11 @@ pumpFlow(
             transport: transport,
             clock: clock.call,
             onAuthenticated: sessions.add,
+            onFailure: onFailure,
+            onNotice: onNotice,
+            confirmBack: confirmBack,
+            codePresentation: codePresentation,
+            initialValues: initialValues,
           ),
         ),
       ),

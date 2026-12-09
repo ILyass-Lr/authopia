@@ -23,6 +23,7 @@ class AuthScope<S> extends StatefulWidget {
     this.transport,
     this.clock,
     this.initial,
+    this.initialValues = const {},
     this.autoSubmitCode = true,
     required this.child,
   }) : controller = null;
@@ -37,6 +38,7 @@ class AuthScope<S> extends StatefulWidget {
        transport = null,
        clock = null,
        initial = null,
+       initialValues = const {},
        autoSubmitCode = true;
 
   /// The flows to run, unless a [controller] is given.
@@ -54,6 +56,9 @@ class AuthScope<S> extends StatefulWidget {
 
   /// Whether a complete code submits itself.
   final bool autoSubmitCode;
+
+  /// Values fields start with. See [AuthController.initialValues].
+  final Map<FieldKey, String> initialValues;
 
   /// A controller owned by the app, used instead of creating one.
   final AuthController<S>? controller;
@@ -110,6 +115,7 @@ class _AuthScopeState<S> extends State<AuthScope<S>> {
       transport: widget.transport ?? _ownTransport!,
       clock: widget.clock ?? DateTime.now,
       initial: widget.initial ?? const SignInStep(),
+      initialValues: widget.initialValues,
       autoSubmitCode: widget.autoSubmitCode,
     );
   }

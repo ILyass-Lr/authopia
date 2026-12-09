@@ -78,6 +78,10 @@ final class AuthMachine<S>({
   // verification and dropped once signed in. Never exposed.
   String? _enteredPassword;
 
+  // The step that sent the current code: back from a code step returns
+  // there (an unverified sign-in returns to sign-in, not to sign-up).
+  AuthStep<S>? _codeOrigin;
+
   /// The current state.
   AuthState<S> get state => _state;
 
@@ -459,6 +463,7 @@ final class AuthMachine<S>({
   AuthStep<S>? _backTarget(AuthStep<S> step) => switch (step) {
     SignInStep() || Authenticated() => null,
     SignUpStep() || ForgotPasswordStep() => const SignInStep(),
+    OtpStep() when _codeOrigin != null => _codeOrigin,
     OtpStep(purpose: VerifySignUp()) => const SignUpStep(),
     OtpStep(purpose: SignInChallenge()) => const SignInStep(),
     OtpStep(purpose: ResetPassword()) => const ForgotPasswordStep(),
@@ -488,6 +493,11 @@ final class AuthMachine<S>({
     if (_states.isClosed || next == _state) return;
     // Signed in: the password has served its purpose.
     if (next.step is Authenticated) _enteredPassword = null;
+    if (next.step is OtpStep && _state.step is! OtpStep) {
+      _codeOrigin = _state.step;
+    } else if (next.step is! OtpStep) {
+      _codeOrigin = null;
+    }
     _state = next;
     _states.add(next);
   }

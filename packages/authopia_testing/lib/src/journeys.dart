@@ -146,6 +146,8 @@ Scenario _unverifiedSignIn(MatrixCase c) {
       calls: [AuthCall.signIn, if (c.resend) AuthCall.resendSignUpOtp],
       expect: .verifySignUpCode,
     ),
+    // Back returns where the code came from: sign-in, not sign-up.
+    const ScenarioStep(.back(), calls: [], expect: .signIn),
   ]);
 }
 

@@ -12,6 +12,7 @@ export 'src/auth_controller.dart';
 export 'src/auth_flow.dart';
 export 'src/auth_scope.dart';
 export 'src/auth_skin.dart';
+export 'src/back_confirmation.dart';
 export 'src/form_controller.dart';
 export 'src/forms.dart';
 export 'src/otp_controller.dart';
