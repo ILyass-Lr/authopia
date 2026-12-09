@@ -20,10 +20,9 @@ In client projects, auth ate the most time and testing:
 - **Compose, don't enumerate.** Config is built from independent axes
   (identifier kind × sign-up verification × sign-in second factor × reset
   channel). No preset per combination. Ship 3–4 named presets as shortcuts.
-- **Runtime config, no build_runner for apps.** Rules change too often for
-  codegen, so nothing an app writes (config, rules, skin) needs a generator.
-  Inside `authopia`, the Riverpod providers use `riverpod_generator`; the
-  `.g.dart` files are committed, so apps never run build_runner for us.
+- **Runtime config, no build_runner.** Rules change too often for codegen,
+  so nothing an app writes (config, rules, skin) needs a generator, and the
+  packages themselves use none.
   Mason only later, for one-off per-app scaffolding (config + skin stubs).
 - **Validation rules are data.** Sealed `Rule` with `check(value, FormSnapshot)`
   so cross-field rules (confirm password) work. Each rule has a stable id and
@@ -84,21 +83,26 @@ In client projects, auth ate the most time and testing:
   live. Errors from the last submit (incl. server `ServerMessage`s) stay
   until their field is edited. The machine re-validates on submit and is
   the authority.
-- **Riverpod only in `authopia`, never in `authopia_core`** (flutter_riverpod
-  3 with `@riverpod` codegen). `@Riverpod(keepAlive: true)` for what lives
-  as long as the scope (environment, machine, flow state, form view models,
-  so back keeps entered values); plain `@riverpod` (auto-dispose) for rule
-  overrides and the OTP view model (its countdown stops with the screen).
-  Notifier classes end in `Notifier`, which the generator strips
-  (`AuthStateNotifier` → `authStateProvider`). `AuthScope` overrides `authEnvironmentProvider` in a nested
-  `ProviderScope`; everything below declares `dependencies`. Per-form rule
-  overrides: `fieldRulesProvider((form:, field:))` (`null` = config rules;
-  built-in rules always kept), overridable from the root or a nested scope.
-  Providers erase the session type to `Object?`; `AuthFlow<S>` casts back.
-  Form view models live as long as the scope, so back keeps entered values.
+- **No state-management package (decided 0.2.0, replacing Riverpod).** A
+  public package must not dictate the app's Riverpod/Bloc/Provider version:
+  the first real client (Riverpod 2) could not install authopia on
+  Riverpod 3. `authopia` depends only on Flutter, `authopia_core` and
+  `collection` (a test enforces the list). `AuthController<S>`
+  (`ChangeNotifier` + `ValueListenable<AuthState<S>>`) owns the machine, one
+  `AuthFormController` per form (kept for the controller's life, so back
+  keeps entered values) and the `OtpController` (countdown runs only on a
+  code step). `AuthScope` (an `InheritedNotifier`) creates one or takes an
+  app-owned one (`AuthScope.controller`, e.g. a go_router
+  `refreshListenable`); `AuthScope.of` doesn't rebuild, `stateOf` does.
+  Rule overrides: `AuthRuleOverrides(rules: {(form:, field:): [...]})`
+  widgets, nestable (inner wins per field), built-in rules always kept.
+  Inside `AuthScope` the session type is erased to `Object?`;
+  `AuthFlow<S>` casts back. A config object is a flow: create it once,
+  never inside `build` (a new object restarts the flow). Riverpod apps may
+  get an optional `authopia_riverpod` adapter later.
 - **Architecture: MVVM**, not Clean Architecture. Model = config, rules,
-  repository over `AuthTransport`. ViewModel = Riverpod `Notifier`s.
-  View = headless widgets + skin.
+  repository over `AuthTransport`. ViewModel = `ChangeNotifier`
+  controllers. View = headless widgets + skin.
 - **Phone parsing** goes behind a `PhoneParser` interface (libphonenumber port
   as default); never hand-rolled.
 - **Config is checked at construction.** `AuthConfig` collects every
@@ -179,9 +183,7 @@ packages/authopia/example  # Flutter app: material_ui skin over an in-memory dem
 tool/                    # release.dart (check/bump/notes), install_check.dart
 ```
 
-Checks (same as CI). After changing a provider, regenerate first:
-`(cd packages/authopia && dart run build_runner build)`; CI fails if the
-committed `.g.dart` files are stale.
+Checks (same as CI):
 
 ```bash
 dart format --output=none --set-exit-if-changed .
@@ -206,7 +208,7 @@ Build bottom-up: pure Dart first, Flutter last.
 | 2. Config (core) | Identifier kinds, field specs (incl. parse/normalize step before rules), sign-up steps (1 in v1), endpoint specs + mappers, 3–4 presets | Last three client projects expressible as preset + small overrides | Done |
 | 3. Flow machine (core) | `AuthStep`, `OtpPurpose`, events, transitions, `AuthTransport` | Transition tests for sign-in, sign-up, OTP, reset, back, resend | Done |
 | 4. Testing package | `authopia_testing`: recording fake transport, pairwise generator, scenario runner | Pairwise matrix runs in CI | Done |
-| 5. Flutter layer | Riverpod view models, controllers/focus, `FieldViewState`, `AuthSkin`, `AuthFlow`, builder API, overrides | Widget tests pass with a test skin | Done |
+| 5. Flutter layer | `ChangeNotifier` controllers (Riverpod until 0.1.x), controllers/focus, `FieldViewState`, `AuthSkin`, `AuthFlow`, builder API, overrides | Widget tests pass with a test skin | Done |
 | 6. Ship 0.1.0 (GitHub) | Example app (`material_ui` skin + demo backend), dartdoc, CHANGELOGs, `pana`, lockstep semver tooling, release workflow, install check | dartdoc 0 warnings; core pana 160/160; release + install checks pass; tag `v0.1.0` | Done (tag on push) |
 | Later | pub.dev publishing (RELEASING.md checklist), multi-step sign-up, `material_ui`/`cupertino_ui` skin packages, Mason brick, maybe a standalone validation package for non-auth forms | | |
 

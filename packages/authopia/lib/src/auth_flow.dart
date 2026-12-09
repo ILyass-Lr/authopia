@@ -1,11 +1,10 @@
 import 'package:authopia_core/authopia_core.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'auth_controller.dart';
 import 'auth_scope.dart';
 import 'auth_skin.dart';
 import 'forms.dart';
-import 'providers.dart';
 
 /// The drop-in auth UI: every step of [config], drawn by [skin].
 ///
@@ -20,21 +19,41 @@ import 'providers.dart';
 /// The system back button goes back one step; on sign-in it leaves the
 /// route as usual. Navigation between steps never pushes routes: the flow
 /// shows whatever step is current.
+///
+/// Create [config] once (a top-level `final`, or a field), not inside a
+/// `build` method: a different config object starts a new flow, so the
+/// user would lose what they typed whenever the parent rebuilds.
 class AuthFlow<S> extends StatelessWidget {
-  /// Creates the flow.
+  /// Creates the flow, with a controller it owns.
   const AuthFlow({
     super.key,
-    required this.config,
+    required AuthConfig<S> this.config,
     required this.skin,
     this.onAuthenticated,
     this.transport,
     this.clock,
     this.initial,
     this.autoSubmitCode = true,
-  });
+  }) : controller = null;
 
-  /// The flows to run.
-  final AuthConfig<S> config;
+  /// Creates the flow over a [controller] you own (and dispose), for
+  /// example one your router also listens to.
+  const AuthFlow.controller({
+    super.key,
+    required AuthController<S> this.controller,
+    required this.skin,
+    this.onAuthenticated,
+  }) : config = null,
+       transport = null,
+       clock = null,
+       initial = null,
+       autoSubmitCode = true;
+
+  /// The flows to run, unless a [controller] is given.
+  final AuthConfig<S>? config;
+
+  /// A controller owned by the app.
+  final AuthController<S>? controller;
 
   /// How they look.
   final AuthSkin skin;
@@ -55,31 +74,67 @@ class AuthFlow<S> extends StatelessWidget {
   final bool autoSubmitCode;
 
   @override
-  Widget build(BuildContext context) => AuthScope<S>(
-    config: config,
-    transport: transport,
-    clock: clock,
-    initial: initial,
-    autoSubmitCode: autoSubmitCode,
-    child: _AuthFlowBody<S>(skin: skin, onAuthenticated: onAuthenticated),
-  );
+  Widget build(BuildContext context) {
+    final body = _AuthFlowBody<S>(skin: skin, onAuthenticated: onAuthenticated);
+    return switch (controller) {
+      final controller? => AuthScope<S>.controller(
+        controller: controller,
+        child: body,
+      ),
+      null => AuthScope<S>(
+        config: config!,
+        transport: transport,
+        clock: clock,
+        initial: initial,
+        autoSubmitCode: autoSubmitCode,
+        child: body,
+      ),
+    };
+  }
 }
 
-class _AuthFlowBody<S> extends ConsumerWidget {
+class _AuthFlowBody<S> extends StatefulWidget {
   const _AuthFlowBody({required this.skin, required this.onAuthenticated});
 
   final AuthSkin skin;
   final ValueChanged<S>? onAuthenticated;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(authStateProvider, (previous, next) {
-      if (next.step case Authenticated(:final session)
-          when previous?.step is! Authenticated) {
-        onAuthenticated?.call(session as S);
-      }
-    });
-    final step = ref.watch(authStateProvider.select((state) => state.step));
+  State<_AuthFlowBody<S>> createState() => _AuthFlowBodyState<S>();
+}
+
+class _AuthFlowBodyState<S> extends State<_AuthFlowBody<S>> {
+  AuthController<Object?>? _auth;
+  bool _wasAuthenticated = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = AuthScope.of(context);
+    if (identical(auth, _auth)) return;
+    _auth?.removeListener(_onChange);
+    _auth = auth..addListener(_onChange);
+    _wasAuthenticated = auth.value.step is Authenticated;
+  }
+
+  void _onChange() {
+    final step = _auth!.value.step;
+    if (step case Authenticated(:final session) when !_wasAuthenticated) {
+      widget.onAuthenticated?.call(session as S);
+    }
+    _wasAuthenticated = step is Authenticated;
+  }
+
+  @override
+  void dispose() {
+    _auth?.removeListener(_onChange);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final step = AuthScope.stateOf(context).step;
+    final skin = widget.skin;
     final hasBack = switch (step) {
       SignInStep() || Authenticated() => false,
       _ => true,
@@ -87,9 +142,7 @@ class _AuthFlowBody<S> extends ConsumerWidget {
     return PopScope<Object?>(
       canPop: !hasBack,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) {
-          ref.read(authStateProvider.notifier).dispatch(const .back()).ignore();
-        }
+        if (!didPop) AuthScope.of(context).dispatch(const .back()).ignore();
       },
       child: KeyedSubtree(
         key: ValueKey(step.runtimeType),

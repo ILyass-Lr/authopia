@@ -1,11 +1,10 @@
 import 'package:authopia_core/authopia_core.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'auth_controller.dart';
+import 'auth_scope.dart';
 import 'auth_skin.dart';
-import 'form_view_model.dart';
-import 'otp_view_model.dart';
-import 'providers.dart';
+import 'form_controller.dart';
 import 'view_states.dart';
 
 /// Everything a custom form layout needs, from a form's `builder`.
@@ -74,7 +73,7 @@ typedef OtpFormBuilder = Widget Function(BuildContext context, OtpView view);
 
 /// A form drawn by a skin, or by a builder for a custom layout. Use inside
 /// an `AuthScope` (or `AuthFlow`).
-abstract class AuthFormWidget extends ConsumerWidget {
+abstract class AuthFormWidget extends StatelessWidget {
   /// Creates the form with exactly one of [skin] and [builder].
   const AuthFormWidget({super.key, this.skin, this.builder})
     : assert((skin == null) != (builder == null), 'Give a skin or a builder');
@@ -92,13 +91,23 @@ abstract class AuthFormWidget extends ConsumerWidget {
   AuthAction get action;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final flow = ref.watch(authStateProvider);
-    ref.watch(authFormProvider(form));
-    final model = ref.read(authFormProvider(form).notifier);
-    final config = ref.watch(authEnvironmentProvider).config;
-    void dispatch(AuthEvent event) =>
-        ref.read(authStateProvider.notifier).dispatch(event).ignore();
+  Widget build(BuildContext context) {
+    final auth = AuthScope.of(context);
+    final model = auth.form(form);
+    return ListenableBuilder(
+      listenable: Listenable.merge([auth, model]),
+      builder: (context, _) => _build(context, auth, model),
+    );
+  }
+
+  Widget _build(
+    BuildContext context,
+    AuthController<Object?> auth,
+    AuthFormController model,
+  ) {
+    final flow = auth.value;
+    final config = auth.config;
+    void dispatch(AuthEvent event) => auth.dispatch(event).ignore();
 
     final view = AuthFormView(
       flow.step,
@@ -226,7 +235,7 @@ class NewPasswordForm extends AuthFormWidget {
 }
 
 /// The code step. Use inside an `AuthScope` (or `AuthFlow`).
-class OtpForm extends ConsumerWidget {
+class OtpForm extends StatelessWidget {
   /// Draws the step with [skin].
   const OtpForm({super.key, required AuthSkin this.skin}) : builder = null;
 
@@ -240,10 +249,17 @@ class OtpForm extends ConsumerWidget {
   final OtpFormBuilder? builder;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final flow = ref.watch(authStateProvider);
-    ref.watch(otpProvider);
-    final otp = ref.read(otpProvider.notifier).view(flow);
+  Widget build(BuildContext context) {
+    final auth = AuthScope.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([auth, auth.otp]),
+      builder: (context, _) => _build(context, auth),
+    );
+  }
+
+  Widget _build(BuildContext context, AuthController<Object?> auth) {
+    final flow = auth.value;
+    final otp = auth.otp.view();
     final step = flow.step;
     if (otp == null || step is! OtpStep) return const SizedBox.shrink();
 
@@ -259,10 +275,7 @@ class OtpForm extends ConsumerWidget {
       links: [
         LinkViewState(
           AuthLink.back,
-          onPressed: () => ref
-              .read(authStateProvider.notifier)
-              .dispatch(const .back())
-              .ignore(),
+          onPressed: () => auth.dispatch(const .back()).ignore(),
         ),
       ],
       failure: flow.failure,

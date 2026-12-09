@@ -1,5 +1,4 @@
 import 'package:authopia/authopia.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,13 +15,12 @@ Future<void> _submitSignUp(WidgetTester tester) async {
 
 void main() {
   group('rule overrides', () {
-    testWidgets('from the root ProviderScope', (tester) async {
+    testWidgets('from above the app', (tester) async {
       final (:transport, clock: _, sessions: _) = await pumpFlow(
         tester,
-        overrides: [
-          fieldRulesProvider((form: .signUp, field: 'password'))
-              .overrideWithValue(const [.minLength(12)]),
-        ],
+        overrides: {
+          (form: .signUp, field: 'password'): const [.minLength(12)],
+        },
       );
       await _submitSignUp(tester);
       expect(stepShown(tester), 'signUp');
@@ -30,17 +28,22 @@ void main() {
       expect(transport.calls, isEmpty);
     });
 
-    testWidgets('from a nested ProviderScope around the flow', (tester) async {
+    testWidgets('nested: the inner one wins for the fields it names', (
+      tester,
+    ) async {
       final transport = RecordingTransport();
       await tester.pumpWidget(
-        ProviderScope(
+        AuthRuleOverrides(
+          rules: {
+            (form: .signUp, field: 'password'): const [.minLength(9)],
+            (form: .signIn, field: 'password'): const [.minLength(3)],
+          },
           child: MaterialApp(
             home: Scaffold(
-              body: ProviderScope(
-                overrides: [
-                  fieldRulesProvider((form: .signUp, field: 'password'))
-                      .overrideWithValue(const [.minLength(12)]),
-                ],
+              body: AuthRuleOverrides(
+                rules: {
+                  (form: .signUp, field: 'password'): const [.minLength(12)],
+                },
                 child: AuthFlow<Session>(
                   config: testConfig(),
                   skin: TestSkin(),
@@ -51,18 +54,61 @@ void main() {
           ),
         ),
       );
+      // The outer sign-in override still applies.
+      await type(tester, 'email', email);
+      await type(tester, 'password', 'ab');
+      await tap(tester, 'action');
+      expect(errorOf(tester, 'password'), 'TooShort(3)');
+
       await _submitSignUp(tester);
       expect(errorOf(tester, 'password'), 'TooShort(12)');
       expect(transport.calls, isEmpty);
     });
 
+    testWidgets('changing at runtime updates the form', (tester) async {
+      final transport = RecordingTransport();
+      // Created once: a new config object is a new flow.
+      final config = testConfig();
+      var rules = const <FieldKey, List<Rule>>{};
+      late StateSetter setRules;
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) {
+            setRules = setState;
+            return AuthRuleOverrides(
+              rules: rules,
+              child: MaterialApp(
+                home: Scaffold(
+                  body: AuthFlow<Session>(
+                    config: config,
+                    skin: TestSkin(),
+                    transport: transport,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      transport.reply(AuthCall.signIn, status: 401);
+      await type(tester, 'email', email);
+      await type(tester, 'password', 'ab');
+      await tap(tester, 'action');
+      expect(errorOf(tester, 'password'), isNull);
+
+      setRules(
+        () => rules = {
+          (form: .signIn, field: 'password'): const [.minLength(3)],
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(errorOf(tester, 'password'), 'TooShort(3)');
+    });
+
     testWidgets('keep the built-in rules', (tester) async {
       await pumpFlow(
         tester,
-        overrides: [
-          fieldRulesProvider((form: .signIn, field: 'email'))
-              .overrideWithValue(const []),
-        ],
+        overrides: {(form: .signIn, field: 'email'): const []},
       );
       await tap(tester, 'action');
       expect(errorOf(tester, 'email'), 'Required()');
@@ -104,9 +150,11 @@ void main() {
                     onTap: view.action.onPressed,
                     child: Text(view.busy ? '…' : 'Go'),
                   ),
-                  Consumer(
-                    builder: (context, ref, _) => Text(
-                      '${ref.watch(authStateProvider).step.runtimeType}',
+                  Builder(
+                    builder: (context) => Text(
+                      AuthScope.stateOf(context).step is Authenticated
+                          ? 'signed in'
+                          : 'signed out',
                       key: const Key('custom:step'),
                     ),
                   ),
@@ -124,7 +172,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(transport.calls, [AuthCall.signIn]);
-    expect(find.text('Authenticated<Object?>'), findsOneWidget);
+    expect(find.text('signed in'), findsOneWidget);
   });
 
   testWidgets('removing the flow disposes everything cleanly', (tester) async {
