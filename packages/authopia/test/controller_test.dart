@@ -87,7 +87,7 @@ void main() {
 
     final [result] = signedIn;
     expect(result.session, Session('t1'));
-    expect(result.credentials!.password, 'secret');
     expect(result.credentials!.form['rememberMe'], 'true');
+    expect(result.credentials!.form['password'], isNull);
   });
 }

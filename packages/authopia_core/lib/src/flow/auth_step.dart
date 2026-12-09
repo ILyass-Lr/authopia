@@ -120,26 +120,26 @@ final class const Authenticated<S>(
   this;
 }
 
-/// What the user entered to sign in, sign up or reset their password.
+/// Who signed in and what else they entered, for remember-me or analytics.
 ///
-/// Holds the password: keep it out of logs and persist it only in secure
-/// storage. [toString] leaves it out.
+/// **Never holds the password:** password fields are left out of [form].
+/// For biometric sign-in, store the session's refresh token in secure
+/// storage behind a biometric check rather than replaying a password; a
+/// stored password must be rewritten on every password change and leaks a
+/// reusable secret if the device is compromised.
 final class const AuthCredentials(
   /// Who signed in.
   final Identifier identifier, {
 
-  /// The password they typed (the new one, after a reset).
-  final String? password,
-
-  /// Every field of the form they submitted, canonical values.
+  /// The other fields of the form they submitted (canonical values),
+  /// without password fields.
   final FormSnapshot form = FormSnapshot.empty,
 }) {
   /// Creates credentials.
   this;
 
   @override
-  String toString() =>
-      'AuthCredentials($identifier, password: ${password == null ? 'none' : '<redacted>'})';
+  String toString() => 'AuthCredentials($identifier)';
 }
 
 /// Why a one-time code was sent. Each purpose has its own verify and

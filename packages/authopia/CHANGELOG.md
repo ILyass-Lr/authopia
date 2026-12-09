@@ -1,6 +1,7 @@
 ## Unreleased
 
-- `AuthFlow(onSignedIn:)`: the session plus `Authenticated.credentials`.
+- `AuthFlow(onSignedIn:)`: the session plus `Authenticated.credentials`
+  (identifier and form values, never the password).
 **Breaking:** no more Riverpod. A public package must not dictate the app's
 state-management version; an app on Riverpod 2 could not install 0.1.x.
 

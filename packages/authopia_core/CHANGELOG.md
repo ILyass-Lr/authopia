@@ -14,9 +14,10 @@
   land on sign-in with the identifier filled in.
 - `SignInConfig(extraFields:)` (a remember-me box) and
   `SignInRequest.form`.
-- `Authenticated.credentials` (`AuthCredentials`: identifier, password,
-  form) for remember-me and biometric sign-in; excluded from equality, and
-  `toString` never prints the password.
+- `Authenticated.credentials` (`AuthCredentials`: identifier and form
+  values, never the password) for remember-me; excluded from equality. For
+  biometric sign-in, guard the refresh token with a biometric check instead
+  of storing a password.
 
 ## 0.1.2 - 2026-12-07
 

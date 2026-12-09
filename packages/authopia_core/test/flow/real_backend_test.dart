@@ -210,26 +210,31 @@ void main() {
   });
 
   group('credentials on success', () {
-    test('carry the identifier, the password and the form', () async {
-      final (machine, transport, _) = start(config: _realConfig());
-      transport.reply(AuthCall.signIn, 200, _session('t1'));
-      final state = await machine.dispatch(.submit(signInInput()));
+    test('carry the identifier and the form, never the password', () async {
+      final (machine, transport, _) = start(
+        config: _realConfig(),
+        initial: const SignUpStep(),
+      );
+      transport
+        ..reply(AuthCall.signUp)
+        ..reply(AuthCall.verifySignUp)
+        ..reply(AuthCall.signIn, 200, _session('t1'));
+      await machine.dispatch(.submit(signUpInput()));
+      final state = await machine.dispatch(const .submitCode('123456'));
       final credentials = (state.step as Authenticated<Session>).credentials!;
       expect(credentials.identifier, emailIdentifier);
-      expect(credentials.password, 'secret');
       expect(credentials.form['email'], email);
-    });
-
-    test('never print the password', () {
-      final credentials = AuthCredentials(emailIdentifier, password: 'secret');
-      expect(credentials.toString(), isNot(contains('secret')));
+      expect(credentials.form['terms'], 'true');
+      expect(credentials.form['password'], isNull);
+      expect(credentials.form['confirmPassword'], isNull);
+      expect('$credentials', isNot(contains(strongPassword)));
     });
 
     test('are not part of equality', () {
       expect(
         Authenticated(
           Session('t1'),
-          credentials: AuthCredentials(emailIdentifier, password: 'a'),
+          credentials: AuthCredentials(emailIdentifier),
         ),
         Authenticated(Session('t1')),
       );

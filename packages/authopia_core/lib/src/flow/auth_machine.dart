@@ -74,6 +74,10 @@ final class AuthMachine<S>({
   // Authenticated.credentials and the sign-in that follows verification.
   AuthCredentials? _entered;
 
+  // The password the user typed, kept only for the sign-in that follows
+  // verification and dropped once signed in. Never exposed.
+  String? _enteredPassword;
+
   /// The current state.
   AuthState<S> get state => _state;
 
@@ -123,6 +127,7 @@ final class AuthMachine<S>({
   /// (for example after the app signs the user out).
   void restart() {
     _entered = null;
+    _enteredPassword = null;
     _cancelAndGo(const SignInStep());
   }
 
@@ -139,7 +144,7 @@ final class AuthMachine<S>({
     final values = _validate(AuthFormId.signIn, input);
     if (values == null) return _state;
     final (identifier, password) = _identity(AuthFormId.signIn, values);
-    _entered = AuthCredentials(identifier, password: password, form: values);
+    _remember(AuthFormId.signIn, identifier, password, values);
     return _submitSignIn(identifier, password!, values);
   }
 
@@ -237,7 +242,7 @@ final class AuthMachine<S>({
     final values = _validate(AuthFormId.signUp, input);
     if (values == null) return _state;
     final (identifier, password) = _identity(AuthFormId.signUp, values);
-    _entered = AuthCredentials(identifier, password: password, form: values);
+    _remember(AuthFormId.signUp, identifier, password, values);
     final outcome = await _call(
       AuthCall.signUp,
       endpoint,
@@ -305,6 +310,7 @@ final class AuthMachine<S>({
           VerifySignUpRequest(identifier, step.target, code),
         );
         final entered = _entered;
+        final password = _enteredPassword;
         final signInAfter = switch (config.signUp?.verification) {
           OtpSignUpVerification(:final signInAfter) => signInAfter,
           _ => false,
@@ -313,11 +319,11 @@ final class AuthMachine<S>({
             endpoint.parse == null &&
             signInAfter &&
             entered != null &&
-            entered.password != null &&
+            password != null &&
             entered.identifier == identifier) {
           return _submitSignIn(
             identifier,
-            entered.password!,
+            password,
             entered.form,
             afterVerification: true,
           );
@@ -421,10 +427,11 @@ final class AuthMachine<S>({
     final passwordField = fields(AuthFormId.newPassword)
         .whereType<PasswordFieldSpec>()
         .first;
-    _entered = AuthCredentials(
+    _remember(
+      AuthFormId.newPassword,
       step.identifier,
-      password: values[passwordField.name],
-      form: values,
+      values[passwordField.name],
+      values,
     );
     final outcome = await _call(
       AuthCall.resetPassword,
@@ -479,8 +486,33 @@ final class AuthMachine<S>({
 
   void _emit(AuthState<S> next) {
     if (_states.isClosed || next == _state) return;
+    // Signed in: the password has served its purpose.
+    if (next.step is Authenticated) _enteredPassword = null;
     _state = next;
     _states.add(next);
+  }
+
+  /// Keeps what the user entered: the public credentials (password fields
+  /// stripped) and, privately, the password.
+  void _remember(
+    AuthFormId form,
+    Identifier identifier,
+    String? password,
+    FormSnapshot values,
+  ) {
+    final passwordFields = {
+      for (final field in fields(form))
+        if (field is PasswordFieldSpec || field is ConfirmPasswordFieldSpec)
+          field.name,
+    };
+    _entered = AuthCredentials(
+      identifier,
+      form: FormSnapshot({
+        for (final name in values.fields)
+          if (!passwordFields.contains(name)) name: values[name]!,
+      }),
+    );
+    _enteredPassword = password;
   }
 
   /// Validates [form]; on errors, shows them and returns `null`.
