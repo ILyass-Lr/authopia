@@ -63,10 +63,9 @@ class AuthFlow<S> extends StatelessWidget {
   /// Called once with the session when the user is signed in.
   final ValueChanged<S>? onAuthenticated;
 
-  /// Called once when the user is signed in, with the session and what
-  /// they entered ([Authenticated.credentials]): for remember-me, or to
-  /// offer biometric sign-in. The password is in there; store it only in
-  /// secure storage.
+  /// Called once when the user is signed in, with the session and who
+  /// signed in ([Authenticated.credentials]: identifier and form, never the
+  /// password), for remember-me and similar.
   final ValueChanged<Authenticated<S>>? onSignedIn;
 
   /// Sends the calls; an `HttpAuthTransport` when `null`.
