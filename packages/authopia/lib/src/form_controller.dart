@@ -1,91 +1,55 @@
 import 'package:authopia_core/authopia_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'auth_controller.dart';
 import 'field_presentation.dart';
-import 'providers.dart';
 import 'view_states.dart';
 
-part 'form_view_model.g.dart';
-
-/// What a form shows besides its text, which lives in controllers.
-final class AuthFormState({
-  /// Values of non-text fields (checkbox, date, choice), by name.
-  final Map<String, String> values = const {},
-
-  /// The error shown under each field, by name.
-  final Map<String, FieldError> errors = const {},
-}) {
-  /// Creates a state.
-  this;
-}
-
-/// The view model of one form (`authFormProvider(form)`): controllers and
-/// focus for text fields, values for the others, and when to show which
-/// error.
+/// Drives one form: controllers and focus for text fields, values for the
+/// others, and when to show which error.
 ///
 /// Errors show once a field has lost focus (or after a submit), then update
 /// as the user types. Errors from the last submit (including the server's)
 /// stay until their field is edited.
 ///
-/// Kept alive as long as its `AuthScope`, so going back from the code step
-/// finds the sign-up form as the user left it.
-@Riverpod(
-  keepAlive: true,
-  dependencies: [authEnvironment, fieldRules, AuthStateNotifier],
-)
-class AuthFormNotifier extends _$AuthFormNotifier {
+/// Get one from [AuthController.form]; the auth controller disposes it.
+class AuthFormController extends ChangeNotifier {
+  /// Creates the controller of [form]. Use [AuthController.form].
+  AuthFormController(this._auth, this.form) {
+    _fields = _auth.fieldsFor(form);
+    _syncInputs();
+    _auth.addListener(_onFlow);
+    _prefill(_auth.value.step);
+  }
+
+  final AuthController<Object?> _auth;
+
+  /// The form this controller drives.
+  final AuthFormId form;
+
   List<FieldSpec> _fields = const [];
   final Map<String, TextEditingController> _controllers = {};
   final Map<String, FocusNode> _focusNodes = {};
+  final Map<String, String> _values = {};
   final Set<String> _touched = {};
   Map<String, FieldError> _submitted = const {};
+  Map<String, FieldError> _errors = const {};
 
   /// The fields of the form, rule overrides applied.
   List<FieldSpec> get fields => _fields;
 
-  @override
-  AuthFormState build(AuthFormId form) {
-    final env = ref.watch(authEnvironmentProvider);
-    _fields = resolveFields(ref, env.config, form, watch: true);
-    _touched.clear();
-    _submitted = const {};
-    _controllers.clear();
-    _focusNodes.clear();
+  /// The error shown under each field, by name.
+  Map<String, FieldError> get errors => _errors;
 
-    for (final field in _fields) {
-      if (textPresentation(field) == null) continue;
-      final controller = TextEditingController();
-      final focusNode = FocusNode(debugLabel: '${form.name}.${field.name}');
-      controller.addListener(() => _edited(field.name));
-      focusNode.addListener(() {
-        if (!focusNode.hasFocus) _touch(field.name);
-      });
-      _controllers[field.name] = controller;
-      _focusNodes[field.name] = focusNode;
-    }
-    ref.onDispose(() {
-      for (final controller in _controllers.values) {
-        controller.dispose();
-      }
-      for (final node in _focusNodes.values) {
-        node.dispose();
-      }
-      _controllers.clear();
-      _focusNodes.clear();
-    });
-
-    ref.listen(authStateProvider, (previous, next) => _onFlow(next));
-    _prefill(ref.read(authStateProvider).step);
-
-    return AuthFormState(
-      values: {
-        for (final field in _fields)
-          if (textPresentation(field) == null) field.name: field.initialValue,
-      },
-    );
-  }
+  /// The raw input of every field, as the flow takes it.
+  Map<String, String> get input => {
+    for (final field in _fields)
+      field.name:
+          _controllers[field.name]?.text ??
+          _values[field.name] ??
+          field.initialValue,
+  };
 
   /// The controller of text field [name].
   TextEditingController controllerOf(String name) => _controllers[name]!;
@@ -93,21 +57,9 @@ class AuthFormNotifier extends _$AuthFormNotifier {
   /// The focus node of text field [name].
   FocusNode focusNodeOf(String name) => _focusNodes[name]!;
 
-  /// The raw input of every field, as the flow takes it.
-  Map<String, String> get input => {
-    for (final field in _fields)
-      field.name:
-          _controllers[field.name]?.text ??
-          state.values[field.name] ??
-          field.initialValue,
-  };
-
   /// Sets the value of a non-text field (checkbox, date, choice).
   void setValue(String name, String value) {
-    state = AuthFormState(
-      values: {...state.values, name: value},
-      errors: state.errors,
-    );
+    _values[name] = value;
     _touched.add(name);
     _edited(name);
   }
@@ -116,7 +68,7 @@ class AuthFormNotifier extends _$AuthFormNotifier {
   Future<void> submit() async {
     _touched.addAll(_fields.map((field) => field.name));
     _revalidate();
-    await ref.read(authStateProvider.notifier).dispatch(.submit(input));
+    await _auth.dispatch(.submit(input));
   }
 
   /// Moves focus to the text field after [name], or submits on the last.
@@ -135,17 +87,48 @@ class AuthFormNotifier extends _$AuthFormNotifier {
     }
   }
 
-  /// Whether [name] is the last text field (its keyboard action is "done").
-  bool isLastTextField(String name) =>
-      _fields.lastWhere((f) => _focusNodes.containsKey(f.name)).name == name;
-
-  void _touch(String name) {
-    if (!ref.mounted || !_touched.add(name)) return;
+  /// Re-reads the fields after the rule overrides changed. Entered values
+  /// are kept.
+  void refreshFields() {
+    _fields = _auth.fieldsFor(form);
+    _syncInputs();
     _revalidate();
   }
 
+  /// The view state of every field, for a skin or a builder.
+  List<FieldViewState> fieldViews({required bool enabled}) => [
+    for (final field in _fields) _view(field, enabled: enabled),
+  ];
+
+  void _syncInputs() {
+    final names = {for (final field in _fields) field.name};
+    for (final name in [..._controllers.keys]) {
+      if (names.contains(name)) continue;
+      _controllers.remove(name)!.dispose();
+      _focusNodes.remove(name)!.dispose();
+    }
+    for (final field in _fields) {
+      if (textPresentation(field) == null) {
+        _values.putIfAbsent(field.name, () => field.initialValue);
+        continue;
+      }
+      if (_controllers.containsKey(field.name)) continue;
+      final controller = TextEditingController();
+      final focusNode = FocusNode(debugLabel: '${form.name}.${field.name}');
+      controller.addListener(() => _edited(field.name));
+      focusNode.addListener(() {
+        if (!focusNode.hasFocus) _touch(field.name);
+      });
+      _controllers[field.name] = controller;
+      _focusNodes[field.name] = focusNode;
+    }
+  }
+
+  void _touch(String name) {
+    if (_touched.add(name)) _revalidate();
+  }
+
   void _edited(String name) {
-    if (!ref.mounted) return;
     if (_submitted.containsKey(name)) {
       _submitted = {..._submitted}..remove(name);
     }
@@ -161,20 +144,19 @@ class AuthFormNotifier extends _$AuthFormNotifier {
           ParseFailed() => input[field.name]!,
         },
     });
-    state = AuthFormState(
-      values: state.values,
-      errors: {
-        for (final field in _fields)
-          if (_touched.contains(field.name))
-            field.name:
-                ?(field.validate(input[field.name]!, canonical).error ??
-                _submitted[field.name]),
-      },
-    );
+    _errors = {
+      for (final field in _fields)
+        if (_touched.contains(field.name))
+          field.name:
+              ?(field.validate(input[field.name]!, canonical).error ??
+              _submitted[field.name]),
+    };
+    notifyListeners();
   }
 
-  void _onFlow(AuthState<Object?> flow) {
-    if (!ref.mounted || flow.busy || !_isMyStep(flow.step)) return;
+  void _onFlow() {
+    final flow = _auth.value;
+    if (flow.busy || !_isMyStep(flow.step)) return;
     _prefill(flow.step);
     if (flow.fieldErrors.isNotEmpty || _submitted.isNotEmpty) {
       _submitted = flow.fieldErrors;
@@ -198,16 +180,13 @@ class AuthFormNotifier extends _$AuthFormNotifier {
     _ => false,
   };
 
-  /// The view state of every field, for a skin or a builder.
-  List<FieldViewState> fieldViews({required bool enabled}) => [
-    for (final field in _fields) _view(field, enabled: enabled),
-  ];
+  bool _isLastTextField(String name) =>
+      _fields.lastWhere((f) => _focusNodes.containsKey(f.name)).name == name;
 
   FieldViewState _view(FieldSpec field, {required bool enabled}) {
-    final error = state.errors[field.name];
-    final value = state.values[field.name] ?? field.initialValue;
+    final error = _errors[field.name];
+    final value = _values[field.name] ?? field.initialValue;
     if (textPresentation(field) case final presentation?) {
-      final last = isLastTextField(field.name);
       return TextFieldViewState(
         field.name,
         spec: field,
@@ -217,7 +196,9 @@ class AuthFormNotifier extends _$AuthFormNotifier {
         autofillHints: presentation.autofillHints,
         obscureText: presentation.obscureText,
         textCapitalization: presentation.textCapitalization,
-        textInputAction: last ? TextInputAction.done : TextInputAction.next,
+        textInputAction: _isLastTextField(field.name)
+            ? TextInputAction.done
+            : TextInputAction.next,
         onSubmitted: () => next(field.name),
         error: error,
         enabled: enabled,
@@ -255,5 +236,17 @@ class AuthFormNotifier extends _$AuthFormNotifier {
       PasswordFieldSpec() ||
       ConfirmPasswordFieldSpec() => throw StateError('Unreachable'),
     };
+  }
+
+  @override
+  void dispose() {
+    _auth.removeListener(_onFlow);
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
+    for (final node in _focusNodes.values) {
+      node.dispose();
+    }
+    super.dispose();
   }
 }

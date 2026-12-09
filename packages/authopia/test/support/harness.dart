@@ -1,7 +1,5 @@
 import 'package:authopia/authopia.dart';
 import 'package:authopia_testing/authopia_testing.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -85,15 +83,15 @@ Future<
 pumpFlow(
   WidgetTester tester, {
   AuthConfig<Session>? config,
-  List<Override> overrides = const [],
+  Map<FieldKey, List<Rule>> overrides = const {},
   TestSkin? skin,
 }) async {
   final transport = RecordingTransport();
   final clock = TestClock();
   final sessions = <Session>[];
   await tester.pumpWidget(
-    ProviderScope(
-      overrides: overrides,
+    AuthRuleOverrides(
+      rules: overrides,
       child: MaterialApp(
         home: Scaffold(
           body: AuthFlow<Session>(

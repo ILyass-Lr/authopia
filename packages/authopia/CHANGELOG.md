@@ -1,3 +1,21 @@
+## Unreleased
+
+**Breaking:** no more Riverpod. A public package must not dictate the app's
+state-management version; an app on Riverpod 2 could not install 0.1.x.
+
+- `AuthController<S>` (a `ChangeNotifier` and `ValueListenable` of the flow
+  state) replaces `authEnvironmentProvider`, `authMachineProvider` and
+  `authStateProvider`. Create one yourself to share it with your router
+  (`AuthScope.controller`, `AuthFlow.controller`).
+- `AuthFormController` and `OtpController` replace `authFormProvider` and
+  `otpProvider`; get them from `AuthController.form(...)` and `.otp`.
+- `AuthRuleOverrides(rules: {(form: .signUp, field: 'password'): [...]})`
+  replaces `fieldRulesProvider(...).overrideWithValue(...)`. Overrides nest;
+  the inner one wins per field.
+- `AuthScope.of(context)` returns the controller; `AuthScope.stateOf(context)`
+  rebuilds on every change.
+- No generated code and no build_runner.
+
 ## 0.1.2 - 2026-12-07
 
 - No changes; released with the other Authopia packages.

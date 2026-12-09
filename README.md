@@ -64,13 +64,22 @@ that doesn't exist, or a code channel nothing can receive throws an
 Change one field's rules for part of the app without touching the config:
 
 ```dart
-ProviderScope(
-  overrides: [
-    fieldRulesProvider((form: .signUp, field: 'password'))
-        .overrideWithValue([.minLength(12), .hasDigit(), .hasSymbol()]),
-  ],
+AuthRuleOverrides(
+  rules: {
+    (form: .signUp, field: 'password'): [.minLength(12), .hasDigit(), .hasSymbol()],
+  },
   child: AuthFlow(config: config, skin: MySkin()),
 )
+```
+
+Authopia depends on Flutter alone: no state-management package, no design
+system. It works the same in Riverpod, Bloc, Provider or `setState` apps.
+For routing, create the `AuthController` yourself and hand it to both:
+
+```dart
+final auth = AuthController<SessionDto>(config: config, transport: transport);
+GoRouter(refreshListenable: auth, redirect: (_, _) => ...);
+AuthFlow<SessionDto>.controller(controller: auth, skin: MySkin());
 ```
 
 ## Packages
@@ -78,7 +87,7 @@ ProviderScope(
 | Package | What it is |
 |---|---|
 | [`authopia_core`](packages/authopia_core) | Pure Dart: validation rules and error codes, the checked config, the flow machine, `HttpAuthTransport`. |
-| [`authopia`](packages/authopia) | Flutter: `AuthFlow`, `AuthScope`, form builders, Riverpod view models. Never depends on Material or Cupertino. |
+| [`authopia`](packages/authopia) | Flutter: `AuthFlow`, `AuthScope`, `AuthController`, form builders. Depends on Flutter alone. |
 | [`authopia_dio`](packages/authopia_dio) | `DioAuthTransport`: auth calls through your app's own `Dio`. |
 | [`authopia_testing`](packages/authopia_testing) | `RecordingTransport`, `Scenario`, and the pairwise config matrix. |
 
@@ -109,6 +118,3 @@ dart analyze --fatal-infos
 dart run tool/release.dart check
 dart run tool/install_check.dart   # installs HEAD as a git dependency
 ```
-
-After changing a Riverpod provider in `authopia`, regenerate with
-`(cd packages/authopia && dart run build_runner build)`.

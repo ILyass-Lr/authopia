@@ -1,33 +1,46 @@
 import 'package:authopia_core/authopia_core.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'providers.dart';
+import 'auth_controller.dart';
+import 'rule_overrides.dart';
 
-/// Runs the auth flows of [config] for everything below it, without
-/// drawing anything.
+/// Runs the auth flows for everything below it, without drawing anything.
 ///
 /// `AuthFlow` uses it and draws through a skin. Use it directly to build
-/// your own screens with the form builders, or to drive routing: watch
-/// `authStateProvider` (for example in a go_router redirect) and show the
-/// screen for each step.
+/// your own screens with the form builders. Below it,
+/// [AuthScope.of] returns the [AuthController].
 ///
-/// It needs a `ProviderScope` above it only for rule overrides; without one
-/// it creates its own.
+/// It applies the rule overrides of the nearest `AuthRuleOverrides`.
+///
+/// Create [config] once (a top-level `final`, or a field), not inside a
+/// `build` method: a different config object starts a new flow, so the
+/// user would lose what they typed whenever the parent rebuilds.
 class AuthScope<S> extends StatefulWidget {
-  /// Creates a scope.
+  /// Creates a scope that owns its controller, over [config].
   const AuthScope({
     super.key,
-    required this.config,
+    required AuthConfig<S> this.config,
     this.transport,
     this.clock,
     this.initial,
     this.autoSubmitCode = true,
     required this.child,
-  });
+  }) : controller = null;
 
-  /// The flows to run.
-  final AuthConfig<S> config;
+  /// Creates a scope over a [controller] you own (and dispose), for example
+  /// one your router also listens to.
+  const AuthScope.controller({
+    super.key,
+    required AuthController<S> this.controller,
+    required this.child,
+  }) : config = null,
+       transport = null,
+       clock = null,
+       initial = null,
+       autoSubmitCode = true;
+
+  /// The flows to run, unless a [controller] is given.
+  final AuthConfig<S>? config;
 
   /// Sends the calls; an `HttpAuthTransport` (closed with the scope) when
   /// `null`.
@@ -42,8 +55,36 @@ class AuthScope<S> extends StatefulWidget {
   /// Whether a complete code submits itself.
   final bool autoSubmitCode;
 
+  /// A controller owned by the app, used instead of creating one.
+  final AuthController<S>? controller;
+
   /// The auth UI.
   final Widget child;
+
+  /// The controller of the nearest scope. Does not rebuild [context] when
+  /// the state changes: listen to the controller for that, or use
+  /// [stateOf].
+  static AuthController<Object?> of(BuildContext context) {
+    final scope = context.getInheritedWidgetOfExactType<_InheritedAuth>();
+    if (scope == null) {
+      throw FlutterError(
+        'No AuthScope found. Wrap the auth UI in an AuthFlow or AuthScope.',
+      );
+    }
+    return scope.notifier!;
+  }
+
+  /// The current state of the nearest scope; [context] rebuilds whenever it
+  /// changes.
+  static AuthState<Object?> stateOf(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_InheritedAuth>();
+    if (scope == null) {
+      throw FlutterError(
+        'No AuthScope found. Wrap the auth UI in an AuthFlow or AuthScope.',
+      );
+    }
+    return scope.notifier!.value;
+  }
 
   @override
   State<AuthScope<S>> createState() => _AuthScopeState<S>();
@@ -51,13 +92,21 @@ class AuthScope<S> extends StatefulWidget {
 
 class _AuthScopeState<S> extends State<AuthScope<S>> {
   HttpAuthTransport? _ownTransport;
-  late AuthEnvironment _environment = _build();
+  AuthController<S>? _ownController;
 
-  AuthEnvironment _build() {
-    _ownTransport?.close();
+  AuthController<S> get _controller => widget.controller ?? _ownController!;
+
+  @override
+  void initState() {
+    super.initState();
+    _create();
+  }
+
+  void _create() {
+    if (widget.controller != null) return;
     _ownTransport = widget.transport == null ? HttpAuthTransport() : null;
-    return AuthEnvironment(
-      config: widget.config,
+    _ownController = AuthController<S>(
+      config: widget.config!,
       transport: widget.transport ?? _ownTransport!,
       clock: widget.clock ?? DateTime.now,
       initial: widget.initial ?? const SignInStep(),
@@ -65,26 +114,44 @@ class _AuthScopeState<S> extends State<AuthScope<S>> {
     );
   }
 
+  void _release() {
+    _ownController?.dispose();
+    _ownController = null;
+    _ownTransport?.close();
+    _ownTransport = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller.ruleOverrides = AuthRuleOverrides.of(context);
+  }
+
   @override
   void didUpdateWidget(AuthScope<S> old) {
     super.didUpdateWidget(old);
     if (old.config != widget.config ||
         old.transport != widget.transport ||
+        old.controller != widget.controller ||
         old.autoSubmitCode != widget.autoSubmitCode) {
-      // A different flow: start over with a new machine.
-      _environment = _build();
+      // A different flow: start over.
+      _release();
+      _create();
+      _controller.ruleOverrides = AuthRuleOverrides.of(context);
     }
   }
 
   @override
   void dispose() {
-    _ownTransport?.close();
+    _release();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ProviderScope(
-    overrides: [authEnvironmentProvider.overrideWithValue(_environment)],
-    child: widget.child,
-  );
+  Widget build(BuildContext context) =>
+      _InheritedAuth(notifier: _controller, child: widget.child);
+}
+
+class _InheritedAuth extends InheritedNotifier<AuthController<Object?>> {
+  const _InheritedAuth({required super.notifier, required super.child});
 }
