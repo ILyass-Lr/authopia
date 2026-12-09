@@ -57,6 +57,28 @@ void main() {
     expect(response.body, {'token': 't1'});
   });
 
+  test('endpoint headers win over app-wide ones', () async {
+    late http.Request sent;
+    final transport = HttpAuthTransport(
+      client: MockClient((request) async {
+        sent = request;
+        return http.Response('{}', 200);
+      }),
+      headers: () => {'x-token': 'app-wide', 'x-app': 'yalla'},
+    );
+    await transport.send(
+      TransportRequest(
+        AuthCall.resetPassword,
+        .post,
+        Uri.parse('https://api.test/reset'),
+        const {},
+        headers: const {'x-token': 'endpoint'},
+      ),
+    );
+    expect(sent.headers['x-token'], 'endpoint');
+    expect(sent.headers['x-app'], 'yalla');
+  });
+
   test('GET sends the body as query parameters', () async {
     late http.Request sent;
     final transport = HttpAuthTransport(

@@ -55,4 +55,39 @@ void main() {
     };
     expect(session, Session('t1'));
   });
+
+  testWidgets('onSignedIn hands over what the user entered, '
+      'including a remember-me box', (tester) async {
+    final transport = RecordingTransport()
+      ..reply(AuthCall.signIn, body: {'token': 't1'});
+    final base = testConfig();
+    final config = base.copyWith(
+      signIn: const SignInConfig(
+        identifier: .email(),
+        extraFields: [CheckboxFieldSpec('rememberMe')],
+      ),
+    );
+    final signedIn = <Authenticated<Session>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AuthFlow<Session>(
+            config: config,
+            skin: TestSkin(),
+            transport: transport,
+            onSignedIn: signedIn.add,
+          ),
+        ),
+      ),
+    );
+    await type(tester, 'email', email);
+    await type(tester, 'password', 'secret');
+    await tap(tester, 'field:rememberMe');
+    await tap(tester, 'action');
+
+    final [result] = signedIn;
+    expect(result.session, Session('t1'));
+    expect(result.credentials!.password, 'secret');
+    expect(result.credentials!.form['rememberMe'], 'true');
+  });
 }

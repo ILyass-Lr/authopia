@@ -18,6 +18,11 @@ import 'package:dio/dio.dart';
 ///
 /// When the flow abandons a call (the user goes back), the request is
 /// cancelled through a [CancelToken].
+///
+/// **Token refresh:** a wrong password is a 401. If your Dio refreshes
+/// tokens on 401 (an interceptor that retries, or signs the user out), give
+/// the auth flows a Dio without that interceptor, or make it skip the auth
+/// endpoints; otherwise a failed sign-in goes through refresh logic first.
 final class DioAuthTransport(
   /// The client to send requests with.
   final Dio dio,
@@ -61,7 +66,7 @@ final class DioAuthTransport(
         cancelToken: cancelToken,
         options: Options(
           method: request.method.name.toUpperCase(),
-          headers: {'accept': 'application/json'},
+          headers: {'accept': 'application/json', ...request.headers},
           contentType: hasBody ? Headers.jsonContentType : null,
           responseType: ResponseType.plain,
           validateStatus: (_) => true,

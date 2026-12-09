@@ -58,6 +58,8 @@ final class HttpAuthTransport({
             'accept': 'application/json',
             if (hasBody) 'content-type': 'application/json; charset=utf-8',
             ...extraHeaders,
+            // The endpoint's own headers win over app-wide ones.
+            ...request.headers,
           });
     if (hasBody) httpRequest.body = jsonEncode(request.body);
 

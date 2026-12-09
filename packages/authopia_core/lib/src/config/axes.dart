@@ -34,6 +34,7 @@ sealed class SignUpVerification {
     OtpChannel channel,
     int length,
     Duration resendAfter,
+    bool signInAfter,
   }) = OtpSignUpVerification;
 
   /// Not verified: sign-up goes straight on.
@@ -52,6 +53,12 @@ final class const OtpSignUpVerification({
   final OtpChannel channel = OtpChannel.sameAsIdentifier,
   @override final int length = 6,
   @override final Duration resendAfter = _defaultResendAfter,
+
+  /// When the verify endpoint returns no session, sign in right away with
+  /// the identifier and password the user already typed, instead of asking
+  /// for them again. If that sign-in fails, the user lands on sign-in with
+  /// the identifier filled in.
+  final bool signInAfter = false,
 }) extends SignUpVerification implements OtpSettings {
   /// Creates OTP verification.
   this;

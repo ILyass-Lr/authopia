@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import '../flow/auth_failure.dart';
+
 /// A decoded JSON object.
 typedef Json = Map<String, Object?>;
 
@@ -34,6 +38,26 @@ enum HttpMethod {
 ///
 /// [parse] is optional. An endpoint that may return a session but has no
 /// [parse] sends the user to sign-in instead of signing them in.
+///
+/// [body] and [headers] may be asynchronous, for values that must be looked
+/// up (device information, a signature). Use [headers] for values the
+/// backend expects outside the body, such as a reset token:
+///
+/// ```dart
+/// resetPassword: .post('/auth/reset',
+///     headers: (r) => {'X-Password-Reset-Token': r.resetToken!},
+///     body: (r) => {'newPassword': r.password}),
+/// ```
+///
+/// [reject] reads a *successful* response as a failure, for backends that
+/// answer 2xx and put the outcome in the body:
+///
+/// ```dart
+/// signIn: .post('/auth/login', ...,
+///     reject: (json) => json['isOtpValidated'] == false
+///         ? const AccountNotVerified()
+///         : null),
+/// ```
 final class const Endpoint<Req, Res>(
   /// The HTTP method.
   final HttpMethod method,
@@ -42,10 +66,17 @@ final class const Endpoint<Req, Res>(
   final String path, {
 
   /// Builds the request body from the typed request.
-  required final Json Function(Req request) body,
+  required final FutureOr<Json> Function(Req request) body,
+
+  /// Builds extra request headers from the typed request.
+  final FutureOr<Map<String, String>> Function(Req request)? headers,
 
   /// Reads the response body.
   final Res Function(Json json)? parse,
+
+  /// Reads a successful response as a failure, or returns `null` when it is
+  /// a success. Runs before [parse].
+  final AuthFailure? Function(Json json)? reject,
 }) {
   /// Creates an endpoint with any method; prefer [Endpoint.post] and
   /// friends.
@@ -54,23 +85,50 @@ final class const Endpoint<Req, Res>(
   /// A POST endpoint.
   const new post(
     String path, {
-    required Json Function(Req request) body,
+    required FutureOr<Json> Function(Req request) body,
+    FutureOr<Map<String, String>> Function(Req request)? headers,
     Res Function(Json json)? parse,
-  }) : this(HttpMethod.post, path, body: body, parse: parse);
+    AuthFailure? Function(Json json)? reject,
+  }) : this(
+         HttpMethod.post,
+         path,
+         body: body,
+         headers: headers,
+         parse: parse,
+         reject: reject,
+       );
 
   /// A PUT endpoint.
   const new put(
     String path, {
-    required Json Function(Req request) body,
+    required FutureOr<Json> Function(Req request) body,
+    FutureOr<Map<String, String>> Function(Req request)? headers,
     Res Function(Json json)? parse,
-  }) : this(HttpMethod.put, path, body: body, parse: parse);
+    AuthFailure? Function(Json json)? reject,
+  }) : this(
+         HttpMethod.put,
+         path,
+         body: body,
+         headers: headers,
+         parse: parse,
+         reject: reject,
+       );
 
   /// A PATCH endpoint.
   const new patch(
     String path, {
-    required Json Function(Req request) body,
+    required FutureOr<Json> Function(Req request) body,
+    FutureOr<Map<String, String>> Function(Req request)? headers,
     Res Function(Json json)? parse,
-  }) : this(HttpMethod.patch, path, body: body, parse: parse);
+    AuthFailure? Function(Json json)? reject,
+  }) : this(
+         HttpMethod.patch,
+         path,
+         body: body,
+         headers: headers,
+         parse: parse,
+         reject: reject,
+       );
 
   @override
   String toString() => 'Endpoint(${method.name.toUpperCase()} $path)';

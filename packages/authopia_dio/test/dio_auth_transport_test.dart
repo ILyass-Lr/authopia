@@ -80,6 +80,20 @@ void main() {
     expect(adapter.sent.single.uri.host, 'api.test');
   });
 
+  test('endpoint headers are sent', () async {
+    final (transport, adapter) = _transport((_, _) async => _json('{}', 200));
+    await transport.send(
+      TransportRequest(
+        AuthCall.resetPassword,
+        .post,
+        Uri.parse('https://api.test/v1/reset'),
+        const {},
+        headers: const {'X-Password-Reset-Token': 'r1'},
+      ),
+    );
+    expect(adapter.sent.single.headers['X-Password-Reset-Token'], 'r1');
+  });
+
   test('GET sends the body as query parameters', () async {
     final (transport, adapter) = _transport((_, _) async => _json('', 204));
     await transport.send(_request(.get, body: {'email': 'a@b.co', 'n': 2}));

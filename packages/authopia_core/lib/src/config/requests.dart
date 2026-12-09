@@ -11,8 +11,13 @@ final class const SignInRequest(
   final Identifier identifier,
 
   /// The password, as typed.
-  final String password,
-) {
+  final String password, {
+
+  /// Every sign-in field's canonical value, by name, including
+  /// `SignInConfig.extraFields` (such as a remember-me checkbox). After an
+  /// automatic sign-in that follows sign-up, the sign-up form's values.
+  final FormSnapshot form = FormSnapshot.empty,
+}) {
   /// Creates a sign-in request.
   this;
 }
