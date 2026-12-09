@@ -154,15 +154,23 @@ abstract class AuthFormWidget extends StatelessWidget {
     );
     if (builder case final builder?) return builder(context, view);
     final skin = this.skin!;
+    final fields = {
+      for (final field in view.fields)
+        field.name: skinField(context, skin, field),
+    };
+    final links = {
+      for (final link in view.links) link.link: skin.link(context, link),
+    };
     return skin.layout(
       context,
       AuthScreen(
         flow.step,
-        fields: [
-          for (final field in view.fields) skinField(context, skin, field),
-        ],
+        fields: [...fields.values],
+        namedFields: fields,
         primary: skin.primaryAction(context, view.action),
-        links: [for (final link in view.links) skin.link(context, link)],
+        links: [...links.values],
+        namedLinks: links,
+        busy: flow.busy,
         failure: switch (view.failure) {
           final failure? => skin.failure(context, failure),
           null => null,
@@ -305,13 +313,18 @@ class OtpForm extends StatelessWidget {
     );
     if (builder case final builder?) return builder(context, view);
     final skin = this.skin!;
+    final links = {
+      for (final link in view.links) link.link: skin.link(context, link),
+    };
     return skin.layout(
       context,
       AuthScreen(
         step,
         fields: [skin.otpInput(context, otp)],
         primary: skin.primaryAction(context, view.action),
-        links: [for (final link in view.links) skin.link(context, link)],
+        links: [...links.values],
+        namedLinks: links,
+        busy: flow.busy,
         failure: switch (view.failure) {
           final failure? => skin.failure(context, failure),
           null => null,

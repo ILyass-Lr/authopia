@@ -517,6 +517,7 @@ final class AuthMachine<S>({
     };
     _entered = AuthCredentials(
       identifier,
+      origin: form,
       form: FormSnapshot({
         for (final name in values.fields)
           if (!passwordFields.contains(name)) name: values[name]!,

@@ -18,6 +18,10 @@
   values, never the password) for remember-me; excluded from equality. For
   biometric sign-in, guard the refresh token with a biometric check instead
   of storing a password.
+- `AuthCredentials.origin`: the form the user submitted (`signUp` for a
+  new account, to welcome them), even when a code step came in between.
+- Back from a code step returns to the step that sent the code: from the
+  code for an unverified account, back goes to sign-in, not sign-up.
 
 ## 0.1.2 - 2026-12-07
 

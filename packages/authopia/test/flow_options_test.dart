@@ -157,6 +157,29 @@ void main() {
     });
   });
 
+  testWidgets('the layout gets parts by name, and busy', (tester) async {
+    final skin = _RecordingSkin();
+    final (:transport, clock: _, sessions: _) = await pumpFlow(
+      tester,
+      skin: skin,
+    );
+    final screen = skin.screens.last;
+    expect(screen.field('email'), same(screen.fields.first));
+    expect(screen.field('nope'), isNull);
+    expect(screen.link(AuthLink.forgotPassword), same(screen.links.last));
+    expect(screen.busy, isFalse);
+
+    final reply = transport.hold(AuthCall.signIn);
+    await type(tester, 'email', email);
+    await type(tester, 'password', 'secret');
+    await tester.tap(find.byKey(const Key('action')));
+    await tester.pump();
+    expect(skin.screens.last.busy, isTrue);
+    reply.complete(const TransportResponse(401, null));
+    await tester.pumpAndSettle();
+    expect(skin.screens.last.busy, isFalse);
+  });
+
   testWidgets('initialValues fill fields when their form is first built', (
     tester,
   ) async {
@@ -179,4 +202,14 @@ void main() {
     await tap(tester, 'link:createAccount');
     expect(textOf('referral'), 'FRIEND10');
   });
+}
+
+class _RecordingSkin extends TestSkin {
+  final screens = <AuthScreen>[];
+
+  @override
+  Widget layout(BuildContext context, AuthScreen screen) {
+    screens.add(screen);
+    return super.layout(context, screen);
+  }
 }

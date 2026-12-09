@@ -22,9 +22,25 @@ final class AuthScreen(
 
   /// A one-off message (code sent, password changed), if any.
   final Widget? notice,
+
+  /// [fields] by field name, for layouts that place some of them apart
+  /// (a remember-me box next to the forgot-password link).
+  final Map<String, Widget> namedFields = const {},
+
+  /// [links] by kind.
+  final Map<AuthLink, Widget> namedLinks = const {},
+
+  /// Whether a call is in flight (inputs and actions are disabled).
+  final bool busy = false,
 }) {
   /// Creates the screen parts.
   this;
+
+  /// The field named [name], or `null` if this screen has none.
+  Widget? field(String name) => namedFields[name];
+
+  /// The [kind] link, or `null` if this screen has none.
+  Widget? link(AuthLink kind) => namedLinks[kind];
 }
 
 /// How the auth flows look. The package draws nothing itself: an app
