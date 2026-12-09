@@ -16,8 +16,11 @@ final class const TransportRequest(
 
   /// The body built by the endpoint's `body` mapper. Sent as JSON for
   /// POST/PUT/PATCH, as query parameters for GET/DELETE.
-  final Json body,
-) {
+  final Json body, {
+
+  /// Headers built by the endpoint's `headers` mapper.
+  final Map<String, String> headers = const {},
+}) {
   /// Creates a request.
   this;
 

@@ -70,6 +70,10 @@ final class AuthMachine<S>({
   // The signal of the call in flight, cancelled when the flow abandons it.
   CancelSignal? _inFlight;
 
+  // What the user last entered (identifier, password, form), for
+  // Authenticated.credentials and the sign-in that follows verification.
+  AuthCredentials? _entered;
+
   /// The current state.
   AuthState<S> get state => _state;
 
@@ -117,7 +121,10 @@ final class AuthMachine<S>({
 
   /// Abandons any flow and returns to sign-in, also from [Authenticated]
   /// (for example after the app signs the user out).
-  void restart() => _cancelAndGo(const SignInStep());
+  void restart() {
+    _entered = null;
+    _cancelAndGo(const SignInStep());
+  }
 
   /// Stops the machine: cancels a call in flight, and later events are
   /// ignored.
@@ -131,17 +138,42 @@ final class AuthMachine<S>({
   Future<AuthState<S>> _signIn(Map<String, String> input) async {
     final values = _validate(AuthFormId.signIn, input);
     if (values == null) return _state;
-    final (identifier, password) = _credentials(AuthFormId.signIn, values);
+    final (identifier, password) = _identity(AuthFormId.signIn, values);
+    _entered = AuthCredentials(identifier, password: password, form: values);
+    return _submitSignIn(identifier, password!, values);
+  }
+
+  /// Signs in. [afterVerification]: the automatic sign-in that follows a
+  /// verified sign-up code; on failure it lands on sign-in instead of
+  /// staying on the code step.
+  Future<AuthState<S>> _submitSignIn(
+    Identifier identifier,
+    String password,
+    FormSnapshot form, {
+    bool afterVerification = false,
+  }) async {
     final endpoints = config.endpoints;
     final outcome = await _call(
       AuthCall.signIn,
       endpoints.signIn,
-      SignInRequest(identifier, password!),
+      SignInRequest(identifier, password, form: form),
     );
 
-    if (outcome case _Failed(failure: AccountNotVerified())) {
-      if (config.signUp?.verification case final OtpSignUpVerification otp) {
-        return _verifyUnverifiedAccount(identifier, otp);
+    if (outcome case _Failed(:final failure)) {
+      if (afterVerification) {
+        _emit(
+          AuthState(
+            SignInStep(prefill: identifier.value),
+            notice: AuthNotice.accountVerified,
+            failure: failure,
+          ),
+        );
+        return _state;
+      }
+      if (failure is AccountNotVerified) {
+        if (config.signUp?.verification case final OtpSignUpVerification otp) {
+          return _verifyUnverifiedAccount(identifier, otp);
+        }
       }
     }
     return _finish(outcome, (body) {
@@ -159,7 +191,12 @@ final class AuthMachine<S>({
           );
         }
       }
-      return AuthState(Authenticated(_parse(endpoints.signIn.parse!, body)));
+      return AuthState(
+        Authenticated(
+          credentials: _entered,
+          _parse(endpoints.signIn.parse!, body),
+        ),
+      );
     });
   }
 
@@ -199,7 +236,8 @@ final class AuthMachine<S>({
     if (signUp == null || endpoint == null) return _state;
     final values = _validate(AuthFormId.signUp, input);
     if (values == null) return _state;
-    final (identifier, password) = _credentials(AuthFormId.signUp, values);
+    final (identifier, password) = _identity(AuthFormId.signUp, values);
+    _entered = AuthCredentials(identifier, password: password, form: values);
     final outcome = await _call(
       AuthCall.signUp,
       endpoint,
@@ -230,7 +268,7 @@ final class AuthMachine<S>({
         when endpoint != null) {
       final values = _validate(AuthFormId.forgotPassword, input);
       if (values == null) return _state;
-      final (identifier, _) = _credentials(AuthFormId.forgotPassword, values);
+      final (identifier, _) = _identity(AuthFormId.forgotPassword, values);
       final outcome = await _call(
         AuthCall.requestReset,
         endpoint,
@@ -266,6 +304,24 @@ final class AuthMachine<S>({
           endpoint,
           VerifySignUpRequest(identifier, step.target, code),
         );
+        final entered = _entered;
+        final signInAfter = switch (config.signUp?.verification) {
+          OtpSignUpVerification(:final signInAfter) => signInAfter,
+          _ => false,
+        };
+        if (outcome is _Succeeded &&
+            endpoint.parse == null &&
+            signInAfter &&
+            entered != null &&
+            entered.password != null &&
+            entered.identifier == identifier) {
+          return _submitSignIn(
+            identifier,
+            entered.password!,
+            entered.form,
+            afterVerification: true,
+          );
+        }
         return _finish(
           outcome,
           (body) => _sessionOrSignIn(
@@ -284,7 +340,9 @@ final class AuthMachine<S>({
         );
         return _finish(
           outcome,
-          (body) => AuthState(Authenticated(_parse(endpoint.parse!, body))),
+          (body) => AuthState(
+            Authenticated(credentials: _entered, _parse(endpoint.parse!, body)),
+          ),
         );
       case ResetPassword(:final identifier):
         final endpoint = endpoints.verifyReset;
@@ -363,6 +421,11 @@ final class AuthMachine<S>({
     final passwordField = fields(AuthFormId.newPassword)
         .whereType<PasswordFieldSpec>()
         .first;
+    _entered = AuthCredentials(
+      step.identifier,
+      password: values[passwordField.name],
+      form: values,
+    );
     final outcome = await _call(
       AuthCall.resetPassword,
       endpoint,
@@ -430,7 +493,7 @@ final class AuthMachine<S>({
 
   /// The identifier and (if the form has one) the password of a valid
   /// form.
-  (Identifier, String?) _credentials(AuthFormId form, FormSnapshot values) {
+  (Identifier, String?) _identity(AuthFormId form, FormSnapshot values) {
     final formFields = fields(form);
     final identifierField = formFields.whereType<IdentifierFieldSpec>().first;
     final identifier = identifierField.identifier.identify(
@@ -496,7 +559,9 @@ final class AuthMachine<S>({
     Identifier identifier,
     AuthNotice notice,
   ) => switch (endpoint.parse) {
-    final parse? => AuthState(Authenticated(_parse(parse, body))),
+    final parse? => AuthState(
+      Authenticated(credentials: _entered, _parse(parse, body)),
+    ),
     null => AuthState(SignInStep(prefill: identifier.value), notice: notice),
   };
 
@@ -513,21 +578,42 @@ final class AuthMachine<S>({
     Endpoint<Req, Object?> endpoint,
     Req request,
   ) async {
-    // Built before going busy: a throwing body mapper is an app bug and
-    // should surface without leaving the flow stuck.
-    final transportRequest = TransportRequest(
-      call,
-      endpoint.method,
-      endpointUrl(config.endpoints.baseUrl, endpoint.path),
-      endpoint.body(request),
-    );
     final epoch = ++_epoch;
     final cancel = _inFlight = CancelSignal();
+    // Busy first: building the request may be asynchronous (device info),
+    // and a second tap meanwhile must not start a second call.
     _emit(AuthState(_state.step, busy: true));
     try {
+      // Only wait for mappers that are actually asynchronous: a synchronous
+      // request goes out in the same microtask, as before.
+      final body = switch (endpoint.body(request)) {
+        final Future<Json> pending => await pending,
+        final Json json => json,
+      };
+      final headers = switch (endpoint.headers?.call(request)) {
+        final Future<Map<String, String>> pending => await pending,
+        final Map<String, String> map => map,
+        null => const <String, String>{},
+      };
+      if (epoch != _epoch) return const _Stale();
+      final transportRequest = TransportRequest(
+        call,
+        endpoint.method,
+        endpointUrl(config.endpoints.baseUrl, endpoint.path),
+        body,
+        headers: headers,
+      );
       final response = await transport.send(transportRequest, cancel: cancel);
       if (epoch != _epoch) return const _Stale();
-      if (response.isSuccess) return _Succeeded(response.body);
+      if (response.isSuccess) {
+        if ((endpoint.reject, response.body) case (
+          final reject?,
+          final body?,
+        )) {
+          if (reject(body) case final failure?) return _Failed(failure);
+        }
+        return _Succeeded(response.body);
+      }
       return _Failed(
         config.endpoints.failure?.call(call, response) ??
             defaultFailure(call, response),
@@ -535,8 +621,8 @@ final class AuthMachine<S>({
     } on TransportException {
       return epoch == _epoch ? const _Failed(NetworkFailure()) : const _Stale();
     } catch (_) {
-      // Anything else is a bug (in a transport or a failure mapper): stop
-      // being busy, then let it surface.
+      // Anything else is a bug (in a body or headers mapper, a transport or
+      // a failure mapper): stop being busy, then let it surface.
       if (epoch == _epoch) _emit(AuthState(_state.step));
       rethrow;
     } finally {

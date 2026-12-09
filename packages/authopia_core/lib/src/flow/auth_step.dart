@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 
 import '../config/identifier.dart';
+import '../validation/form_snapshot.dart';
 import '../values/otp_code.dart';
 
 /// Where the user is in the auth flows. The view shows the current step;
@@ -104,12 +105,41 @@ final class const NewPasswordStep(
 }
 
 /// Signed in. Where the flow ends; the app takes over from here.
+///
+/// Equality compares [session] only.
 final class const Authenticated<S>(
   /// The app's session, as parsed by its endpoint.
-  final S session,
-) extends AuthStep<S> {
+  final S session, {
+
+  /// What the user entered to get here, for remember-me or biometric
+  /// sign-in. `null` when the flow did not see it (an app-chosen initial
+  /// step).
+  final AuthCredentials? credentials,
+}) extends AuthStep<S> {
   /// Creates the step.
   this;
+}
+
+/// What the user entered to sign in, sign up or reset their password.
+///
+/// Holds the password: keep it out of logs and persist it only in secure
+/// storage. [toString] leaves it out.
+final class const AuthCredentials(
+  /// Who signed in.
+  final Identifier identifier, {
+
+  /// The password they typed (the new one, after a reset).
+  final String? password,
+
+  /// Every field of the form they submitted, canonical values.
+  final FormSnapshot form = FormSnapshot.empty,
+}) {
+  /// Creates credentials.
+  this;
+
+  @override
+  String toString() =>
+      'AuthCredentials($identifier, password: ${password == null ? 'none' : '<redacted>'})';
 }
 
 /// Why a one-time code was sent. Each purpose has its own verify and

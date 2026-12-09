@@ -36,14 +36,19 @@ final class const SignInConfig({
   /// enforcing the sign-up policy here locks out users whose password
   /// predates it.
   final List<Rule> passwordRules = const [],
+
+  /// Fields after the password, such as a remember-me checkbox. Their
+  /// values reach the sign-in endpoint in `SignInRequest.form`.
+  final List<FieldSpec> extraFields = const [],
 }) {
   /// Creates the sign-in config.
   this;
 
-  /// The sign-in form: the identifier, then the password.
+  /// The sign-in form: the identifier, the password, then [extraFields].
   List<FieldSpec> get fields => [
     IdentifierFieldSpec(identifier),
     PasswordFieldSpec(isNew: false, rules: passwordRules),
+    ...extraFields,
   ];
 }
 

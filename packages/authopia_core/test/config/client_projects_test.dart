@@ -35,7 +35,10 @@ final class RegisterDto(
 
 /// Validates [input] against the sign-up form and, if valid, builds the
 /// body the sign-up endpoint would send.
-Json signUpBody(AuthConfig<Session> config, Map<String, String> input) {
+Future<Json> signUpBody(
+  AuthConfig<Session> config,
+  Map<String, String> input,
+) async {
   final fields = config.fieldsFor(.signUp);
   final result = fields.validate(input);
   expect(result.errors, isEmpty);
@@ -43,13 +46,13 @@ Json signUpBody(AuthConfig<Session> config, Map<String, String> input) {
   final identifier = identifierField.identifier.identify(
     result.values[identifierField.name]!,
   )!;
-  return config.endpoints.signUp!.body(
+  return await config.endpoints.signUp!.body(
     SignUpRequest(identifier, result.values['password']!, result.values),
   );
 }
 
 void main() {
-  test('project A: names first, adult birth date, terms', () {
+  test('project A: names first, adult birth date, terms', () async {
     final config = AuthConfig<Session>.emailPassword(
       endpoints: AuthEndpoints(
         baseUrl: Uri.parse('https://api.project-a.test'),
@@ -112,7 +115,7 @@ void main() {
       'terms',
     ]);
     expect(
-      signUpBody(config, {
+      await signUpBody(config, {
         'email': ' amina@example.ma ',
         'firstName': 'Amina ',
         'lastName': 'Alaoui',
@@ -137,7 +140,7 @@ void main() {
     );
   });
 
-  test('project B: full name, gender, longer passwords, no terms', () {
+  test('project B: full name, gender, longer passwords, no terms', () async {
     final config = AuthConfig.emailPassword(
       endpoints: endpoints(),
       extraSignUpFields: const [
@@ -169,7 +172,7 @@ void main() {
     // The reset form enforces the same policy as sign-up.
     expect(config.fieldsFor(.newPassword).first.rules, const [MinLength(10)]);
     expect(
-      signUpBody(config, {
+      await signUpBody(config, {
         'email': 'b@example.ma',
         'fullName': 'Youssef B.',
         'gender': 'male',
@@ -180,7 +183,7 @@ void main() {
     );
   });
 
-  test('project C: city, optional birth date, single-call reset', () {
+  test('project C: city, optional birth date, single-call reset', () async {
     final config = AuthConfig<Session>.emailPassword(
       endpoints: AuthEndpoints(
         baseUrl: Uri.parse('https://api.project-c.test'),
@@ -235,7 +238,7 @@ void main() {
     expect(config.endpoints.verifyReset, isNull);
     expect(config.endpoints.verifySignUp!.parse, isNull);
     expect(config.endpoints.resetPassword!.method, HttpMethod.put);
-    final body = signUpBody(config, {
+    final body = await signUpBody(config, {
       'email': 'c@example.ma',
       'firstName': 'Salma',
       'city': 'rabat',

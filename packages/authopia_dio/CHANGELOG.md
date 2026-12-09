@@ -1,3 +1,9 @@
+## Unreleased
+
+- Sends per-endpoint headers.
+- Documents that the Dio given to the auth flows must not refresh tokens
+  on 401: a wrong password is a 401.
+
 ## 0.1.2 - 2026-12-07
 
 - No changes; released with the other Authopia packages.

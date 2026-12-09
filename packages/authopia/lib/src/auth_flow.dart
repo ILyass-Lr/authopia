@@ -30,6 +30,7 @@ class AuthFlow<S> extends StatelessWidget {
     required AuthConfig<S> this.config,
     required this.skin,
     this.onAuthenticated,
+    this.onSignedIn,
     this.transport,
     this.clock,
     this.initial,
@@ -43,6 +44,7 @@ class AuthFlow<S> extends StatelessWidget {
     required AuthController<S> this.controller,
     required this.skin,
     this.onAuthenticated,
+    this.onSignedIn,
   }) : config = null,
        transport = null,
        clock = null,
@@ -61,6 +63,12 @@ class AuthFlow<S> extends StatelessWidget {
   /// Called once with the session when the user is signed in.
   final ValueChanged<S>? onAuthenticated;
 
+  /// Called once when the user is signed in, with the session and what
+  /// they entered ([Authenticated.credentials]): for remember-me, or to
+  /// offer biometric sign-in. The password is in there; store it only in
+  /// secure storage.
+  final ValueChanged<Authenticated<S>>? onSignedIn;
+
   /// Sends the calls; an `HttpAuthTransport` when `null`.
   final AuthTransport? transport;
 
@@ -75,7 +83,11 @@ class AuthFlow<S> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final body = _AuthFlowBody<S>(skin: skin, onAuthenticated: onAuthenticated);
+    final body = _AuthFlowBody<S>(
+      skin: skin,
+      onAuthenticated: onAuthenticated,
+      onSignedIn: onSignedIn,
+    );
     return switch (controller) {
       final controller? => AuthScope<S>.controller(
         controller: controller,
@@ -94,10 +106,15 @@ class AuthFlow<S> extends StatelessWidget {
 }
 
 class _AuthFlowBody<S> extends StatefulWidget {
-  const _AuthFlowBody({required this.skin, required this.onAuthenticated});
+  const _AuthFlowBody({
+    required this.skin,
+    required this.onAuthenticated,
+    required this.onSignedIn,
+  });
 
   final AuthSkin skin;
   final ValueChanged<S>? onAuthenticated;
+  final ValueChanged<Authenticated<S>>? onSignedIn;
 
   @override
   State<_AuthFlowBody<S>> createState() => _AuthFlowBodyState<S>();
@@ -119,8 +136,15 @@ class _AuthFlowBodyState<S> extends State<_AuthFlowBody<S>> {
 
   void _onChange() {
     final step = _auth!.value.step;
-    if (step case Authenticated(:final session) when !_wasAuthenticated) {
-      widget.onAuthenticated?.call(session as S);
+    if (step case final Authenticated<Object?> signedIn
+        when !_wasAuthenticated) {
+      widget.onAuthenticated?.call(signedIn.session as S);
+      widget.onSignedIn?.call(
+        Authenticated<S>(
+          signedIn.session as S,
+          credentials: signedIn.credentials,
+        ),
+      );
     }
     _wasAuthenticated = step is Authenticated;
   }

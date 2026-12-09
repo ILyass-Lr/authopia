@@ -1,3 +1,23 @@
+## Unreleased
+
+- **Breaking:** `Endpoint.body` may return a `Future`
+  (`FutureOr<Json>`), for bodies that need a lookup such as device info.
+  Synchronous mappers keep working and still send in the same microtask.
+- `Endpoint(headers:)`: per-endpoint headers, also possibly asynchronous
+  (for example a reset token in `X-Password-Reset-Token`). They win over
+  app-wide transport headers.
+- `Endpoint(reject:)`: reads a *successful* response as a failure, for
+  backends that answer 2xx with the outcome in the body (such as
+  `isOtpValidated: false` meaning `AccountNotVerified`).
+- `SignUpVerification.otp(signInAfter: true)`: when verification returns no
+  session, sign in right away with the password the user typed; on failure,
+  land on sign-in with the identifier filled in.
+- `SignInConfig(extraFields:)` (a remember-me box) and
+  `SignInRequest.form`.
+- `Authenticated.credentials` (`AuthCredentials`: identifier, password,
+  form) for remember-me and biometric sign-in; excluded from equality, and
+  `toString` never prints the password.
+
 ## 0.1.2 - 2026-12-07
 
 - `AuthConfig` rejects a sign-up identifier that sign-in does not accept
